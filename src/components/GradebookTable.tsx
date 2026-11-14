@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Save } from 'lucide-react';
+import { Save, Download, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatAssessmentTypeLabel } from '@/lib/assessment-types';
 import {
@@ -29,6 +29,13 @@ import { missingItemLabel } from '@/lib/final-grade-status';
 import { gradeItemPercent } from '@/lib/weighted-grading';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { FinalGradeReleasePanel, type ReleasePreview } from '@/components/FinalGradeReleasePanel';
+import { GradeImportDialog } from '@/components/GradeImportDialog';
+import {
+  downloadGradebookTemplate,
+  parseGradebookWorkbook,
+  type GradebookExcelStudent,
+  type GradebookImportResult,
+} from '@/lib/gradebook-excel';
 import {
   computeReleaseGrade,
   effectiveWeights,
@@ -65,6 +72,8 @@ export function GradebookTable({
   activities,
   gradingSystem,
   attendance,
+  subjectCode = 'subject',
+  subjectName = '',
 }: {
   subjectId: string;
   userId?: string;
@@ -73,9 +82,15 @@ export function GradebookTable({
   gradingSystem?: GradeWeights | null;
   /** The subject's attendance rows; undefined means still loading. */
   attendance?: Array<{ student_id: string | null; status: string }>;
+  subjectCode?: string;
+  subjectName?: string;
 }) {
   const queryClient = useQueryClient();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importFileName, setImportFileName] = useState('');
+  const [importResult, setImportResult] = useState<GradebookImportResult | null>(null);
 
   const columns = useMemo(
     () =>
@@ -354,6 +369,111 @@ export function GradebookTable({
     onError: (error: Error) => toast.error(error.message),
   });
 
+  const excelStudents = useMemo<GradebookExcelStudent[]>(
+    () =>
+      students.map((student) => ({
+        studentId: student.profile?.student_id || '',
+        fullName: student.profile?.full_name || 'Student',
+        userId: student.student_id,
+      })),
+    [students],
+  );
+
+  const excelActivities = useMemo(
+    () =>
+      columns.map((activity) => ({
+        id: activity.id,
+        title: activity.title,
+        type: activity.type,
+        maxScore: activity.maxScore,
+      })),
+    [columns],
+  );
+
+  const handleDownloadTemplate = () => {
+    try {
+      if (excelActivities.length === 0) {
+        toast.error('Add an assessment first.');
+        return;
+      }
+      const filename = downloadGradebookTemplate({
+        subjectId,
+        subjectCode,
+        subjectName,
+        activities: excelActivities,
+        students: excelStudents,
+        scores: savedScores,
+      });
+      toast.success(`Downloaded ${filename}`);
+      const missingIds = excelStudents.filter((student) => !student.studentId).length;
+      if (missingIds > 0) {
+        toast.message(`${missingIds} student${missingIds === 1 ? ' has' : 's have'} no student ID and cannot be matched on import.`);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not build the Excel file.');
+    }
+  };
+
+  const handleGradeFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (hasUnsavedDrafts) {
+      toast.error('Save or discard your unsaved grade edits before importing.');
+      return;
+    }
+    if (!/\.(xlsx|xls)$/i.test(file.name)) {
+      toast.error('Choose an .xlsx or .xls file.');
+      return;
+    }
+    try {
+      const parsed = parseGradebookWorkbook(await file.arrayBuffer(), {
+        activities: excelActivities,
+        students: excelStudents,
+        savedScores,
+        subjectId,
+      });
+      setImportFileName(file.name);
+      setImportResult(parsed);
+      setImportOpen(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not read that Excel file.');
+    }
+  };
+
+  const importGrades = useMutation({
+    mutationFn: async (result: GradebookImportResult) => {
+      const rows = result.changes.map((change) => ({
+        activity_id: change.activityId,
+        student_id: change.studentId,
+        score: change.score,
+        assessment_type: change.assessmentType,
+        graded_by: userId ?? null,
+        graded_at: new Date().toISOString(),
+      }));
+      const batchSize = 200;
+      for (let start = 0; start < rows.length; start += batchSize) {
+        const { error } = await supabase
+          .from('submissions')
+          .upsert(rows.slice(start, start + batchSize), { onConflict: 'activity_id,student_id' });
+        if (error) throw error;
+      }
+      return rows.length;
+    },
+    onSuccess: async (saved) => {
+      setImportOpen(false);
+      setImportResult(null);
+      setImportFileName('');
+      setDrafts({});
+      await queryClient.invalidateQueries({ queryKey: ['gradebook-submissions', subjectId] });
+      void queryClient.invalidateQueries({ queryKey: subjectReleaseKey(subjectId) });
+      toast.success(saved === 1 ? '1 grade imported' : `${saved} grades imported`);
+      const risk = await recalculateSubjectRisk(subjectId);
+      if (risk.ok) queryClient.invalidateQueries({ queryKey: ['predictions', subjectId] });
+    },
+    onError: (error: Error) => toast.error(error.message || 'Could not import grades.'),
+  });
+
   if (enrollmentsLoading || submissionsLoading) {
     return <p className="px-4 py-3 text-sm text-muted-foreground">Loading gradebook...</p>;
   }
@@ -378,6 +498,31 @@ export function GradebookTable({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleDownloadTemplate}
+            disabled={saveGrades.isPending || importGrades.isPending}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            Download Excel
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={saveGrades.isPending || importGrades.isPending}
+          >
+            <Upload className="mr-2 h-4 w-4" />
+            Upload grades
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls"
+            className="hidden"
+            onChange={handleGradeFile}
+          />
           <Button
             size="sm"
             variant="outline"
@@ -486,6 +631,20 @@ export function GradebookTable({
         statusUpdating={
           setEnrollmentStatus.isPending ? setEnrollmentStatus.variables?.enrollmentId ?? null : null
         }
+      />
+
+      <GradeImportDialog
+        open={importOpen}
+        onOpenChange={(open) => {
+          setImportOpen(open);
+          if (!open) setImportResult(null);
+        }}
+        fileName={importFileName}
+        result={importResult}
+        importing={importGrades.isPending}
+        onConfirm={() => {
+          if (importResult) importGrades.mutate(importResult);
+        }}
       />
     </div>
   );

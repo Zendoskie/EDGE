@@ -190,7 +190,12 @@ export default function SubjectDetail() {
           />
         </TabsContent>
         <TabsContent value="activities">
-          <SubjectActivities subjectId={id!} userId={user?.id} />
+          <SubjectActivities
+            subjectId={id!}
+            userId={user?.id}
+            subjectCode={subject.code}
+            subjectName={subject.name}
+          />
         </TabsContent>
         <TabsContent value="predictions">
           <SubjectPredictions subjectId={id!} subjectCode={subject.code} subjectName={subject.name} />
@@ -748,7 +753,17 @@ export function SubjectAttendance({
 }
 
 /* ───── Activities Tab ───── */
-function SubjectActivities({ subjectId, userId }: { subjectId: string; userId?: string }) {
+function SubjectActivities({
+  subjectId,
+  userId,
+  subjectCode,
+  subjectName,
+}: {
+  subjectId: string;
+  userId?: string;
+  subjectCode?: string;
+  subjectName?: string;
+}) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ title: '', type: 'activity', max_score: '100' });
@@ -1042,6 +1057,8 @@ function SubjectActivities({ subjectId, userId }: { subjectId: string; userId?: 
               activities={activities}
               gradingSystem={gradingSystem}
               attendance={attendanceHistory}
+              subjectCode={subjectCode}
+              subjectName={subjectName}
             />
           </>
         )}
