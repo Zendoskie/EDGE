@@ -443,6 +443,19 @@ export function GradebookTable({
 
   const importGrades = useMutation({
     mutationFn: async (result: GradebookImportResult) => {
+      for (const change of result.maxScoreChanges) {
+        const { data, error } = await supabase
+          .from('activities')
+          .update({ max_score: change.to })
+          .eq('id', change.activityId)
+          .eq('subject_id', subjectId)
+          .select('id');
+        if (error) throw error;
+        if (!data || data.length === 0) {
+          throw new Error(`Could not update the total score for ${change.title}.`);
+        }
+      }
+
       const rows = result.changes.map((change) => ({
         activity_id: change.activityId,
         student_id: change.studentId,
@@ -458,16 +471,22 @@ export function GradebookTable({
           .upsert(rows.slice(start, start + batchSize), { onConflict: 'activity_id,student_id' });
         if (error) throw error;
       }
-      return rows.length;
+      return { saved: rows.length, maxUpdated: result.maxScoreChanges.length };
     },
-    onSuccess: async (saved) => {
+    onSuccess: async ({ saved, maxUpdated }) => {
       setImportOpen(false);
       setImportResult(null);
       setImportFileName('');
       setDrafts({});
-      await queryClient.invalidateQueries({ queryKey: ['gradebook-submissions', subjectId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['gradebook-submissions', subjectId] }),
+        queryClient.invalidateQueries({ queryKey: ['activities', subjectId] }),
+      ]);
       void queryClient.invalidateQueries({ queryKey: subjectReleaseKey(subjectId) });
-      toast.success(saved === 1 ? '1 grade imported' : `${saved} grades imported`);
+      const parts: string[] = [];
+      if (saved > 0) parts.push(`${saved} grade${saved === 1 ? '' : 's'} imported`);
+      if (maxUpdated > 0) parts.push(`${maxUpdated} max score${maxUpdated === 1 ? '' : 's'} updated`);
+      toast.success(parts.join(' · '));
       const risk = await recalculateSubjectRisk(subjectId);
       if (risk.ok) queryClient.invalidateQueries({ queryKey: ['predictions', subjectId] });
     },

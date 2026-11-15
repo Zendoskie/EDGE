@@ -24,8 +24,16 @@ export type GradebookImportError = {
   message: string;
 };
 
+export type GradebookMaxScoreChange = {
+  activityId: string;
+  title: string;
+  from: number;
+  to: number;
+};
+
 export type GradebookImportResult = {
   changes: GradeChange[];
+  maxScoreChanges: GradebookMaxScoreChange[];
   unchanged: number;
   errors: GradebookImportError[];
   unknownColumns: string[];
@@ -55,6 +63,18 @@ function normalizeStudentId(value: unknown): string {
 
 function displayCell(value: unknown): string {
   return String(value ?? '').trim();
+}
+
+function highestSavedScore(scores: GradebookExcelScores, activityId: string): number | null {
+  const suffix = `::${activityId}`;
+  let highest: number | null = null;
+  for (const [key, value] of Object.entries(scores)) {
+    if (value == null || !key.endsWith(suffix)) continue;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) continue;
+    if (highest == null || numeric > highest) highest = numeric;
+  }
+  return highest;
 }
 
 export function gradebookTemplateFilename(subjectCode: string, date = new Date()): string {
@@ -259,6 +279,55 @@ export function parseGradebookWorkbook(
   }
 
   const errors: GradebookImportError[] = [];
+  const maxScoreRow = rows[MAX_SCORE_ROW - 1] ?? [];
+  const maxScoreChanges: GradebookMaxScoreChange[] = [];
+  const effectiveMaxScore = new Map<string, number>();
+  const blockedActivityIds = new Set<string>();
+
+  for (const [column, activity] of columnActivity) {
+    const rawMax = maxScoreRow[column];
+    if (rawMax == null || displayCell(rawMax) === '') {
+      effectiveMaxScore.set(activity.id, activity.maxScore);
+      continue;
+    }
+
+    const nextMax = Number(String(rawMax).trim());
+    if (!Number.isFinite(nextMax) || nextMax <= 0) {
+      errors.push({
+        row: MAX_SCORE_ROW,
+        message: `${activity.title}: max score must be a number greater than 0.`,
+      });
+      blockedActivityIds.add(activity.id);
+      continue;
+    }
+    if (nextMax === Number(activity.maxScore)) {
+      effectiveMaxScore.set(activity.id, activity.maxScore);
+      continue;
+    }
+
+    const highest = highestSavedScore(ctx.savedScores, activity.id);
+    if (highest != null && highest > nextMax) {
+      errors.push({
+        row: MAX_SCORE_ROW,
+        message: `${activity.title}: cannot lower the max score to ${nextMax} because a saved score is ${highest}. Grades in this column were skipped.`,
+      });
+      blockedActivityIds.add(activity.id);
+      continue;
+    }
+
+    effectiveMaxScore.set(activity.id, nextMax);
+    maxScoreChanges.push({
+      activityId: activity.id,
+      title: activity.title,
+      from: activity.maxScore,
+      to: nextMax,
+    });
+  }
+
+  for (const [column, activity] of columnActivity) {
+    if (blockedActivityIds.has(activity.id)) columnActivity.delete(column);
+  }
+
   const changes: GradeChange[] = [];
   const changeKeys = new Set<string>();
   const seenStudents = new Map<string, number>();
@@ -309,7 +378,10 @@ export function parseGradebookWorkbook(
       const raw = row[column];
       if (raw == null || displayCell(raw) === '') continue;
 
-      const classified = classifyGradeInput(String(raw), activity.maxScore);
+      const classified = classifyGradeInput(
+        String(raw),
+        effectiveMaxScore.get(activity.id) ?? activity.maxScore,
+      );
       if (classified.status === 'invalid') {
         errors.push({ row: excelRow, message: `${activity.title}: ${classified.message}` });
         continue;
@@ -335,6 +407,7 @@ export function parseGradebookWorkbook(
 
   return {
     changes,
+    maxScoreChanges,
     unchanged,
     errors,
     unknownColumns,

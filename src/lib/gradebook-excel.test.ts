@@ -72,11 +72,25 @@ describe('gradebook Excel template', () => {
   it('round-trips without reporting changes when scores are unchanged', () => {
     const result = parse(buildGradebookWorkbook(input));
     expect(result.changes).toEqual([]);
+    expect(result.maxScoreChanges).toEqual([]);
     expect(result.unchanged).toBe(3);
     expect(result.matchedStudents).toBe(2);
     expect(result.mappedActivities).toBe(2);
     expect(result.errors).toEqual([]);
     expect(result.unknownColumns).toEqual([]);
+  });
+
+  it('reports a changed assessment max score', () => {
+    const workbook = buildGradebookWorkbook(input);
+    gradesSheet(workbook).C3 = { t: 'n', v: 100 };
+
+    const result = parse(workbook);
+    expect(result.maxScoreChanges).toEqual([
+      { activityId: 'act-1', title: 'Quiz 1', from: 50, to: 100 },
+    ]);
+    expect(result.changes).toEqual([]);
+    expect(result.unchanged).toBe(3);
+    expect(result.errors).toEqual([]);
   });
 
   it('builds a sanitized filename', () => {
@@ -116,6 +130,56 @@ describe('gradebook Excel import', () => {
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toMatchObject({ row: 4 });
     expect(result.errors[0].message).toContain('cannot exceed 50');
+  });
+
+  it('accepts a score above the old max when the same file raises the max', () => {
+    const workbook = buildGradebookWorkbook(input);
+    gradesSheet(workbook).C3 = { t: 'n', v: 100 };
+    gradesSheet(workbook).C4 = { t: 'n', v: 90 };
+
+    const result = parse(workbook);
+    expect(result.maxScoreChanges).toEqual([
+      { activityId: 'act-1', title: 'Quiz 1', from: 50, to: 100 },
+    ]);
+    expect(result.changes).toEqual([
+      { studentId: 'user-1', activityId: 'act-1', score: 90, assessmentType: 'quiz' },
+    ]);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('blocks lowering a max score below an existing score and skips that column', () => {
+    const workbook = buildGradebookWorkbook(input);
+    gradesSheet(workbook).C3 = { t: 'n', v: 40 };
+    gradesSheet(workbook).C4 = { t: 'n', v: 38 };
+
+    const result = parse(workbook);
+    expect(result.maxScoreChanges).toEqual([]);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0].message).toContain('cannot lower the max score to 40');
+    expect(result.changes).toEqual([]);
+    expect(result.mappedActivities).toBe(1);
+  });
+
+  it('reports a non-numeric max score and skips that column', () => {
+    const workbook = buildGradebookWorkbook(input);
+    gradesSheet(workbook).C3 = { t: 's', v: 'n/a' };
+    gradesSheet(workbook).C4 = { t: 'n', v: 47 };
+
+    const result = parse(workbook);
+    expect(result.maxScoreChanges).toEqual([]);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0].message).toContain('max score must be a number greater than 0');
+    expect(result.changes).toEqual([]);
+  });
+
+  it('treats a blank max score cell as no change', () => {
+    const workbook = buildGradebookWorkbook(input);
+    delete gradesSheet(workbook).C3;
+
+    const result = parse(workbook);
+    expect(result.maxScoreChanges).toEqual([]);
+    expect(result.unchanged).toBe(3);
+    expect(result.errors).toEqual([]);
   });
 
   it('skips and reports non-numeric scores', () => {

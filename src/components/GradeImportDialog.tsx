@@ -29,6 +29,8 @@ export function GradeImportDialog({
   onConfirm: () => void;
 }) {
   const changeCount = result?.changes.length ?? 0;
+  const maxScoreChanges = result?.maxScoreChanges ?? [];
+  const totalChanges = changeCount + maxScoreChanges.length;
   const shownErrors = result?.errors.slice(0, MAX_ERRORS_SHOWN) ?? [];
   const hiddenErrors = (result?.errors.length ?? 0) - shownErrors.length;
 
@@ -51,6 +53,21 @@ export function GradeImportDialog({
               <SummaryTile label="Grades to update" value={changeCount} tone={changeCount > 0 ? 'good' : 'muted'} />
               <SummaryTile label="Already up to date" value={result.unchanged} />
             </div>
+
+            {maxScoreChanges.length > 0 ? (
+              <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-xs">
+                <p className="font-medium text-foreground">
+                  {maxScoreChanges.length} assessment total{maxScoreChanges.length === 1 ? '' : 's'} will change
+                </p>
+                <ul className="mt-1 space-y-0.5 text-muted-foreground">
+                  {maxScoreChanges.map((change) => (
+                    <li key={change.activityId}>
+                      {change.title}: <span className="tabular-nums">{change.from} → {change.to}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
 
             {result.unknownColumns.length > 0 ? (
               <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
@@ -86,11 +103,11 @@ export function GradeImportDialog({
 
             <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
               <ListChecks className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              Only non-blank, valid cells are imported. Enter points, not percentages. Blank cells are ignored, so existing grades are never cleared.
+              Only non-blank, valid cells are imported. Enter points, not percentages. Blank cells are ignored, so existing grades are never cleared. Editing the # Max Score row updates the assessment total.
             </p>
 
-            {changeCount === 0 ? (
-              <p className="text-sm text-muted-foreground">No grade changes found in this file.</p>
+            {totalChanges === 0 ? (
+              <p className="text-sm text-muted-foreground">No grade or total-score changes found in this file.</p>
             ) : null}
           </div>
         ) : null}
@@ -99,17 +116,21 @@ export function GradeImportDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={importing}>
             Cancel
           </Button>
-          <Button onClick={onConfirm} disabled={importing || changeCount === 0}>
-            {importing
-              ? 'Importing...'
-              : changeCount === 1
-                ? 'Import 1 grade'
-                : `Import ${changeCount} grades`}
+          <Button onClick={onConfirm} disabled={importing || totalChanges === 0}>
+            {importing ? 'Importing...' : importButtonLabel(changeCount, maxScoreChanges.length)}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
+}
+
+function importButtonLabel(gradeCount: number, maxScoreCount: number): string {
+  const grades = `${gradeCount} grade${gradeCount === 1 ? '' : 's'}`;
+  const maxScores = `${maxScoreCount} max score${maxScoreCount === 1 ? '' : 's'}`;
+  if (gradeCount > 0 && maxScoreCount > 0) return `Import ${grades} + ${maxScores}`;
+  if (maxScoreCount > 0) return `Update ${maxScores}`;
+  return `Import ${grades}`;
 }
 
 function SummaryTile({
