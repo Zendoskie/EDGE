@@ -370,6 +370,16 @@ export function parseGradebookWorkbook(
       errors.push({ row: excelRow, message: `Duplicate student ID (already listed in row ${firstSeen}).` });
       continue;
     }
+
+    const rawName = displayCell(row[STUDENT_NAME_COL]);
+    if (rawName && normalizeText(rawName) !== normalizeText(student.fullName)) {
+      errors.push({
+        row: excelRow,
+        message: `Student ID "${displayCell(rawStudentId)}" belongs to ${student.fullName}, but this row says "${rawName}". Grades for this row were skipped; fix the name or download a fresh template.`,
+      });
+      continue;
+    }
+
     seenStudents.set(normalizedStudentId, excelRow);
     matchedStudents += 1;
     totalRows += 1;

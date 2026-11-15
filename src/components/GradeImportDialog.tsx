@@ -103,7 +103,7 @@ export function GradeImportDialog({
 
             <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
               <ListChecks className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              Only non-blank, valid cells are imported. Enter points, not percentages. Blank cells are ignored, so existing grades are never cleared. Editing the # Max Score row updates the assessment total.
+              Student IDs and names must match an active student enrolled in this subject. Only non-blank, valid cells are imported. Enter points, not percentages. Blank cells are ignored, so existing grades are never cleared. Editing the # Max Score row updates the assessment total.
             </p>
 
             {totalChanges === 0 ? (

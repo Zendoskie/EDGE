@@ -212,6 +212,29 @@ describe('gradebook Excel import', () => {
     expect(result.changes[0].activityId).toBe('act-1');
   });
 
+  it('skips a row when the name does not match the student ID', () => {
+    const workbook = buildGradebookWorkbook(input);
+    gradesSheet(workbook).B4 = { t: 's', v: 'Bianca Cruz' };
+    gradesSheet(workbook).C4 = { t: 'n', v: 47 };
+
+    const result = parse(workbook);
+    expect(result.changes).toEqual([]);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0].message).toContain('belongs to Alex Reyes');
+    expect(result.errors[0].message).toContain('Bianca Cruz');
+    expect(result.matchedStudents).toBe(1);
+  });
+
+  it('matches names regardless of case and extra whitespace', () => {
+    const workbook = buildGradebookWorkbook(input);
+    gradesSheet(workbook).B4 = { t: 's', v: '  alex   REYES ' };
+    gradesSheet(workbook).C4 = { t: 'n', v: 47 };
+
+    const result = parse(workbook);
+    expect(result.errors).toEqual([]);
+    expect(result.changes).toHaveLength(1);
+  });
+
   it('reports unknown student IDs', () => {
     const workbook = buildGradebookWorkbook(input);
     gradesSheet(workbook).A4 = { t: 's', v: '99-9-99999' };
