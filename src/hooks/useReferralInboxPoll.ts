@@ -42,17 +42,17 @@ function notificationForStatusChange(
   if (role === "student") {
     if (!prevStatus) {
       return {
-        title: "Counseling referral submitted",
-        body: "Your instructor referred you for guidance counseling. Status: Pending.",
+        title: "Academic intervention submitted",
+        body: "Your instructor submitted an academic intervention. Status: Pending.",
       };
     }
     if (wasPending && (normalized === "approved" || normalized === "rejected")) {
       return {
-        title: `Counseling referral ${referralStatusLabel(normalized).toLowerCase()}`,
+        title: `Academic intervention ${referralStatusLabel(normalized).toLowerCase()}`,
         body:
           normalized === "approved"
-            ? "Your counseling referral was approved."
-            : "Your counseling referral was not approved at this time.",
+            ? "Your academic intervention was approved."
+            : "Your academic intervention was not approved at this time.",
       };
     }
   }
@@ -60,25 +60,25 @@ function notificationForStatusChange(
   if (role === "instructor") {
     if (!prevStatus) {
       return {
-        title: "Counseling referral submitted",
-        body: "Referral sent to guidance counselor. Status: Pending.",
+        title: "Academic intervention submitted",
+        body: "Intervention sent to guidance counselor. Status: Pending.",
       };
     }
     if (wasPending && (normalized === "approved" || normalized === "rejected")) {
       return {
-        title: `Referral ${referralStatusLabel(normalized).toLowerCase()}`,
+        title: `Intervention ${referralStatusLabel(normalized).toLowerCase()}`,
         body:
           normalized === "approved"
-            ? "Guidance counselor approved your counseling referral."
-            : "Guidance counselor rejected your counseling referral.",
+            ? "Guidance counselor approved your academic intervention."
+            : "Guidance counselor rejected your academic intervention.",
       };
     }
   }
 
   if (role === "guidance_counselor" && !prevStatus && normalized === "pending") {
     return {
-      title: "New counseling referral",
-      body: "An instructor submitted a counseling referral for your review.",
+      title: "New academic intervention",
+      body: "An instructor submitted an academic intervention for your review.",
     };
   }
 

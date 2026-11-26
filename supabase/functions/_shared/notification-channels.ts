@@ -454,7 +454,7 @@ export function counselorFollowupEmail(input: {
   message?: string | null;
 }): { subject: string; html: string } {
   const code = input.subjectCode?.trim() ?? "";
-  const subject = code ? `EDGE: Counseling follow-up — ${code}` : "EDGE: Counseling follow-up";
+  const subject = code ? `EDGE: Academic intervention follow-up — ${code}` : "EDGE: Academic intervention follow-up";
   const where = code ? ` for <strong>${escapeHtml(code)}</strong>` : "";
   const message = input.message?.trim();
   const messageBlock = message
@@ -815,14 +815,14 @@ export function parentReferralUpdateEmail(input: {
   const code = escapeHtml(input.subjectCode?.trim() || "a course");
   if (input.event === "referral_created") {
     return {
-      subject: `EDGE: Counseling referral for ${student}`,
-      html: `<div style="font-family: sans-serif; line-height: 1.5;"><p>A counseling referral was submitted for <strong>${student}</strong> in <strong>${code}</strong>.</p><p>Sign in to EDGE if you need to follow up with your linked student or the school.</p><p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p></div>`,
+      subject: `EDGE: Academic intervention for ${student}`,
+      html: `<div style="font-family: sans-serif; line-height: 1.5;"><p>An academic intervention was submitted for <strong>${student}</strong> in <strong>${code}</strong>.</p><p>Sign in to EDGE if you need to follow up with your linked student or the school.</p><p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p></div>`,
     };
   }
   const decision = input.decision === "approved" ? "approved" : "updated";
   return {
-    subject: `EDGE: Counseling referral ${decision} — ${student}`,
-    html: `<div style="font-family: sans-serif; line-height: 1.5;"><p>A counseling referral for <strong>${student}</strong> in <strong>${code}</strong> was <strong>${escapeHtml(decision)}</strong>.</p><p>Sign in to EDGE for available details.</p><p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p></div>`,
+    subject: `EDGE: Academic intervention ${decision} — ${student}`,
+    html: `<div style="font-family: sans-serif; line-height: 1.5;"><p>An academic intervention for <strong>${student}</strong> in <strong>${code}</strong> was <strong>${escapeHtml(decision)}</strong>.</p><p>Sign in to EDGE for available details.</p><p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p></div>`,
   };
 }
 

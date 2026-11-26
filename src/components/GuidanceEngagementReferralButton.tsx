@@ -17,7 +17,7 @@ type Props = {
 };
 
 /**
- * Lets a guidance counselor open a pending counseling referral from engagement context.
+ * Lets a guidance counselor open a pending academic intervention from engagement context.
  * Uses an enrolled subject + that subject's instructor (required by schema).
  */
 export function GuidanceEngagementReferralButton({
@@ -47,7 +47,7 @@ export function GuidanceEngagementReferralButton({
 
       const subjectIds = (enrollments ?? []).map((e) => e.subject_id).filter(Boolean);
       if (subjectIds.length === 0) {
-        throw new Error('Student has no active subject enrollment to attach a referral.');
+        throw new Error('Student has no active subject enrollment to attach an intervention.');
       }
 
       const { data: subjects, error: subjectsError } = await supabase
@@ -69,12 +69,12 @@ export function GuidanceEngagementReferralButton({
         .eq('status', 'pending')
         .maybeSingle();
       if (pending) {
-        throw new Error('A pending counseling referral already exists for this student in that subject.');
+        throw new Error('A pending academic intervention already exists for this student in that subject.');
       }
 
       const message =
         note.trim() ||
-        `Engagement-based guidance referral for ${studentName} (${subject.code ?? 'subject'}).`;
+        `Engagement-based academic intervention for ${studentName} (${subject.code ?? 'subject'}).`;
 
       const { data: inserted, error } = await supabase
         .from('counseling_referrals')
@@ -98,7 +98,7 @@ export function GuidanceEngagementReferralButton({
       return { referralId: inserted.id, emailError: email.emailError };
     },
     onSuccess: (result) => {
-      toast.success('Counseling referral created from engagement review.');
+      toast.success('Academic intervention created from engagement review.');
       if (result.emailError) toast.message(result.emailError);
       void queryClient.invalidateQueries({ queryKey: ['guidance-referrals'] });
       setOpen(false);
@@ -110,14 +110,14 @@ export function GuidanceEngagementReferralButton({
     return (
       <Button type="button" variant="secondary" size="sm" className="gap-1.5" onClick={() => setOpen(true)}>
         <HeartHandshake className="h-4 w-4" />
-        Open counseling referral
+        Open academic intervention
       </Button>
     );
   }
 
   return (
     <div className="space-y-3 rounded-lg border border-border/70 p-3 bg-muted/30">
-      <Label htmlFor="guidance-eng-referral-note">Referral note</Label>
+      <Label htmlFor="guidance-eng-referral-note">Intervention note</Label>
       <Textarea
         id="guidance-eng-referral-note"
         value={note}
@@ -132,7 +132,7 @@ export function GuidanceEngagementReferralButton({
           disabled={createReferral.isPending}
           onClick={() => createReferral.mutate()}
         >
-          {createReferral.isPending ? 'Submitting…' : 'Submit referral'}
+          {createReferral.isPending ? 'Submitting…' : 'Submit intervention'}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
           Cancel

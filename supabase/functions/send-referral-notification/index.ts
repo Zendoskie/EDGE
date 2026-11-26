@@ -61,14 +61,14 @@ function buildReferralCreatedHtml(opts: {
     : "";
 
   const intro = opts.isStudentRecipient
-    ? `<p>Your instructor has submitted a counseling referral for <strong>${opts.subjectCode}</strong> — ${opts.subjectName}.</p>`
-    : `<p>A new counseling referral requires your review for <strong>${opts.studentName}</strong>${
+    ? `<p>Your instructor has submitted an academic intervention for <strong>${opts.subjectCode}</strong> — ${opts.subjectName}.</p>`
+    : `<p>A new academic intervention requires your review for <strong>${opts.studentName}</strong>${
       opts.studentNumber ? ` (${opts.studentNumber})` : ""
     } in <strong>${opts.subjectCode}</strong> — ${opts.subjectName}.</p>`;
 
   const nextSteps = opts.isStudentRecipient
     ? "<p>Your guidance counselor will review this request. You will receive another notification when a decision is made.</p>"
-    : "<p>Please sign in to EDGE to review the referral, student feedback, and instructor remarks.</p>";
+    : "<p>Please sign in to EDGE to review the intervention, student feedback, and instructor remarks.</p>";
 
   return `
     <div style="font-family: sans-serif; line-height: 1.5;">
@@ -95,8 +95,8 @@ function buildReferralDecidedHtml(opts: {
 }) {
   const decisionLabel = opts.decision === "approved" ? "approved" : "rejected";
   const intro = opts.isStudentRecipient
-    ? `<p>Your counseling referral for <strong>${opts.subjectCode}</strong> — ${opts.subjectName} has been <strong>${decisionLabel}</strong>.</p>`
-    : `<p>The counseling referral for <strong>${opts.studentName}</strong> in <strong>${opts.subjectCode}</strong> — ${opts.subjectName} has been <strong>${decisionLabel}</strong>.</p>`;
+    ? `<p>Your academic intervention for <strong>${opts.subjectCode}</strong> — ${opts.subjectName} has been <strong>${decisionLabel}</strong>.</p>`
+    : `<p>The academic intervention for <strong>${opts.studentName}</strong> in <strong>${opts.subjectCode}</strong> — ${opts.subjectName} has been <strong>${decisionLabel}</strong>.</p>`;
 
   const riskLine = opts.riskLevel
     ? `<p><strong>Risk classification:</strong> ${formatRiskLevel(opts.riskLevel)}${
@@ -105,7 +105,7 @@ function buildReferralDecidedHtml(opts: {
     : "";
 
   const nextSteps = opts.decision === "approved"
-    ? "<p>Counseling intervention may now proceed. Please check EDGE for details.</p>"
+    ? "<p>The academic intervention may now proceed. Please check EDGE for details.</p>"
     : "<p>Please check EDGE for counselor remarks and next steps.</p>";
 
   return `
@@ -401,7 +401,7 @@ serve(async (req) => {
       if (studentEmail) {
         emails.push({
           to: studentEmail,
-          subject: `EDGE: Counseling referral submitted — ${subjectCode}`,
+          subject: `EDGE: Academic intervention submitted — ${subjectCode}`,
           html: buildReferralCreatedHtml({
             studentName,
             studentNumber: studentProfile?.student_id ?? null,
@@ -433,7 +433,7 @@ serve(async (req) => {
           if (!counselorEmail) continue;
           emails.push({
             to: counselorEmail,
-            subject: `EDGE: New counseling referral — ${subjectCode}`,
+            subject: `EDGE: New academic intervention — ${subjectCode}`,
             html: buildReferralCreatedHtml({
               studentName,
               studentNumber: studentProfile?.student_id ?? null,
@@ -456,7 +456,7 @@ serve(async (req) => {
       if (studentEmail) {
         emails.push({
           to: studentEmail,
-          subject: `EDGE: Counseling referral ${decision} — ${subjectCode}`,
+          subject: `EDGE: Academic intervention ${decision} — ${subjectCode}`,
           html: buildReferralDecidedHtml({
             studentName,
             subjectCode,
@@ -475,7 +475,7 @@ serve(async (req) => {
       if (instructorEmail) {
         emails.push({
           to: instructorEmail,
-          subject: `EDGE: Counseling referral ${decision} — ${subjectCode}`,
+          subject: `EDGE: Academic intervention ${decision} — ${subjectCode}`,
           html: buildReferralDecidedHtml({
             studentName,
             subjectCode,

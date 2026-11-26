@@ -69,7 +69,7 @@ export function StudentEngagementActions({
       ? [
           {
             type: 'guidance_counseling' as const,
-            label: 'Record Counseling Intervention',
+            label: 'Record Academic Intervention',
           },
         ]
       : ACTIONS;

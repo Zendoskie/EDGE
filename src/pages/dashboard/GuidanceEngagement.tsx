@@ -84,7 +84,7 @@ export default function GuidanceEngagement() {
       <div className="grid gap-4 lg:grid-cols-3">
         <PageHeader
           title="Student Engagement"
-          description="Campus engagement view. Open a counseling referral from a student record when support is needed."
+          description="Campus engagement view. Open an academic intervention from a student record when support is needed."
         />
         <div className="lg:col-span-2">
       {error ? (
@@ -154,7 +154,7 @@ export default function GuidanceEngagement() {
           <DialogHeader>
             <DialogTitle>{selected?.fullName ?? 'Student'}</DialogTitle>
             <DialogDescription>
-              Engagement detail — you can start a counseling referral from this review.
+              Engagement detail — you can start an academic intervention from this review.
             </DialogDescription>
           </DialogHeader>
           {selected ? (

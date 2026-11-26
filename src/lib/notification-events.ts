@@ -316,11 +316,11 @@ export function guidanceEngagementFeedbackNotification(opts: {
   studentName?: string | null;
   subject?: string | null;
 }): NotificationPayload {
-  const studentName = opts.studentName?.trim() || "A referred student";
+  const studentName = opts.studentName?.trim() || "A student with an intervention";
   const topic = opts.subject?.trim() || "general feedback";
   return {
-    title: "Referred student submitted feedback",
-    body: `${studentName} submitted feedback (${topic}) while a counseling referral is active.`,
+    title: "Student with an intervention submitted feedback",
+    body: `${studentName} submitted feedback (${topic}) while an academic intervention is active.`,
     dedupeKey: `guidance-engagement-feedback:${opts.feedbackId}`,
     sourceName: studentName,
   };

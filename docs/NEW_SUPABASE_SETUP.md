@@ -84,7 +84,7 @@ After this, “Generate Predictions” in the app will use the new project’s f
 
 ## Step 4 (Optional): Application email notifications (Brevo)
 
-EDGE sends **application** notification emails (grades, registration, referrals, risk alerts, and similar) from Supabase Edge Functions using the [Brevo transactional email API](https://developers.brevo.com/docs/send-a-transactional-email).
+EDGE sends **application** notification emails (grades, registration, interventions, risk alerts, and similar) from Supabase Edge Functions using the [Brevo transactional email API](https://developers.brevo.com/docs/send-a-transactional-email).
 
 1. In your Brevo account:
    - Create an API key ([API key authentication](https://developers.brevo.com/docs/api-key-authentication)).

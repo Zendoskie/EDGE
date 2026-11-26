@@ -15,10 +15,10 @@ EDGE uses Supabase Auth with role rows in `public.user_roles` (`app_role`: `stud
 | Role | Primary dashboards / features | Data access (summary) | Approvals / limits |
 |------|------------------------------|------------------------|-------------------|
 | **Student** | Student dashboard, subjects, gradebook view (own), Performance Insights, AI Coach, AI Recommendations, feedback submission, parent access requests | Own profile, enrollments, submissions, attendance, predictions, inbox notifications (`user_id = auth.uid()`). Cannot read other students’ records. | Approves or rejects parent link requests (`student_decide_parent_request`); cannot grant parent access without admin second step. |
-| **Instructor** | Instructor dashboard, subject detail, gradebook (save grades), attendance, enrollment decisions, early warnings, referrals, feedback replies, reports | Manages submissions/activities for subjects they teach. Subject ownership is enforced in the app and by owner-scoped RPCs/policies; confirm the deployed policy state before relying on isolation. Views enrolled students’ performance for owned subjects. | Approves/rejects enrollment requests; enters grades and attendance manually. |
+| **Instructor** | Instructor dashboard, subject detail, gradebook (save grades), attendance, enrollment decisions, early warnings, interventions, feedback replies, reports | Manages submissions/activities for subjects they teach. Subject ownership is enforced in the app and by owner-scoped RPCs/policies; confirm the deployed policy state before relying on isolation. Views enrolled students’ performance for owned subjects. | Approves/rejects enrollment requests; enters grades and attendance manually. |
 | **Parent / guardian** | Parent performance dashboard (after approval) | **Only** when `parent_student_links.status = 'approved'`: RLS policies allow read of linked student attendance, enrollments, submissions, predictions, interventions, engagement summary, etc. (`20261002100100_parent_two_step_verification.sql`). | Two-step link: student approval → `pending_admin` → administrator approval → `approved`. Cannot view data while `pending` or `rejected`. |
 | **Administrator** | Admin approvals, user management, staff invitations, registration review, parent link final approval | Broad staff tools; RPCs such as `admin_decide_parent_request`, `admin_review_student_request`, account status. | Rejects/approves registrations; final parent-link gate; does not automatically bypass student consent for parent access. |
-| **Guidance counselor** | Guidance referrals, engagement views, counselor inbox | Policies reference `has_role(..., 'guidance_counselor')` for referrals, engagement summaries, and related student profiles (see migrations e.g. `20260831115504`, `20261005220000`). | Acts on referrals and engagement workflows; does not replace instructor grade entry. |
+| **Guidance counselor** | Academic interventions, engagement views, counselor inbox | Policies reference `has_role(..., 'guidance_counselor')` for interventions, engagement summaries, and related student profiles (see migrations e.g. `20260831115504`, `20261005220000`). | Acts on interventions and engagement workflows; does not replace instructor grade entry. |
 
 ### Parent linking (two-step + ID verification)
 
@@ -196,7 +196,7 @@ Struggling areas are surfaced via risk status (missing categories, provisional l
 | Engagement scan | **Scheduled** | Vercel cron → `scan-engagement` (**deploy dependency**) |
 | Early warning to student | **Manual** send | Instructor dashboard → `sendEarlyWarningEmail` |
 | Risk alert email to student | **Automated** (gated) | `predict-risk` if `EDGE_RISK_EMAILS_ENABLED=true` |
-| Counseling referral | **Manual** create | Instructor; `send-referral-notification` + inbox triggers |
+| Academic intervention | **Manual** create | Instructor; `send-referral-notification` + inbox triggers |
 | Heuristic study recommendations | **Hybrid** | **Once per `AIRecommendations` mount** (`syncAttempted` ref): RPC runs only when latest `predictions.risk_level` maps to Vulnerable/Crucial (`learning-recommendations-sync.ts`); stable/excelling bands skip sync |
 | AI Coach chat | **Manual** | Student opens coach; each message → `ai-coach` |
 
@@ -230,7 +230,7 @@ EDGE records API success from Brevo when the Edge Function receives it; it does 
 | Missing grade | Student | Student (`notify-missing-grades`) |
 | Parent link request | Student | Student (`send-parent-email`) |
 | Linked parent grade/risk/attendance | Parent | Parent (linked-parent helpers) |
-| Referral | Student/counselor | Configured recipients |
+| Intervention | Student/counselor | Configured recipients |
 | Early warning | Student (`interventions` row + inbox poll for “Early warning alert…”) | Student (`send-notification`) when email present |
 
 Exact behavior requires deployed migrations and Edge Functions matching this repository.
@@ -271,7 +271,7 @@ The panel example *“I cannot provide the information you requested because the
 
 ---
 
-## 7. Early warning, feedback, referrals, parent monitoring
+## 7. Early warning, feedback, interventions, parent monitoring
 
 ### 7.1 Early warning
 
@@ -279,19 +279,19 @@ Instructors send early warnings from the instructor dashboard: an `interventions
 
 ### 7.2 Student feedback
 
-Students submit feedback (`student_feedback`, `student_engagement_feedback`). Instructors view/reply via instructor feedback UI; counselors see related context on referrals (`GuidanceReferrals.tsx`). Authorization is enforced via RLS and role checks—verify policies before claiming cross-role access.
+Students submit feedback (`student_feedback`, `student_engagement_feedback`). Instructors view/reply via instructor feedback UI; counselors see related context on interventions (`GuidanceReferrals.tsx`). Authorization is enforced via RLS and role checks—verify policies before claiming cross-role access.
 
-### 7.3 Counseling referrals
+### 7.3 Academic interventions
 
 Created by instructors; notifications via `send-referral-notification` and counselor/student inbox triggers (migrations under `202610051*` / `202610052*`).
 
 ### 7.4 Parent performance
 
-Parents with **approved** links see performance and predictions subject to RLS. Notifications for grades, attendance, risk changes, and referrals use linked-parent inbox/email helpers when migrations and Edge deploys are current.
+Parents with **approved** links see performance and predictions subject to RLS. Notifications for grades, attendance, risk changes, and interventions use linked-parent inbox/email helpers when migrations and Edge deploys are current.
 
 ### 7.5 Instructor progress monitoring over time
 
-Instructors monitor cohorts through the instructor dashboard and subject detail views: gradebook trends, risk/prediction tables (refreshed when `predict-risk` runs), attendance entry, engagement panels (`StudentEngagementPanel`, charts), and intervention/referral history where enabled. This is **observational** over stored submissions and predictions—not a separate longitudinal report file unless exported from **Reports**.
+Instructors monitor cohorts through the instructor dashboard and subject detail views: gradebook trends, risk/prediction tables (refreshed when `predict-risk` runs), attendance entry, engagement panels (`StudentEngagementPanel`, charts), and intervention history where enabled. This is **observational** over stored submissions and predictions—not a separate longitudinal report file unless exported from **Reports**.
 
 ### 7.6 Engagement score, active time, and parent check-ins
 
@@ -338,7 +338,7 @@ Full and short disclaimer text lives in [ACADEMIC_DISCLAIMER.md](./ACADEMIC_DISC
 | Instructor progress monitoring | §7.5 |
 | Engagement score formula, time filters, parent check-ins | §7.6 |
 | Student feedback | §7.2 |
-| Counseling referrals | §7.3 |
+| Academic interventions | §7.3 |
 | Parent dashboard | §1, §7.4 |
 | Percentage grading | §2.3, §3 |
 | Missing-data notifications | §3.2–3.4 |

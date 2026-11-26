@@ -78,7 +78,7 @@ export default function GuidanceReferrals() {
       void queryClient.invalidateQueries({ queryKey: ['student-counseling-referrals'] });
       void queryClient.invalidateQueries({ queryKey: ['instructor-counseling-referrals'] });
       void queryClient.invalidateQueries({ queryKey: ['counseling-referrals'] });
-      toast.success(vars.status === 'approved' ? 'Referral approved' : 'Referral rejected');
+      toast.success(vars.status === 'approved' ? 'Intervention approved' : 'Intervention rejected');
       if (result.emailError) toast.message(result.emailError);
       setReviewTarget(null);
       setCounselorRemarks('');
@@ -211,7 +211,7 @@ export default function GuidanceReferrals() {
       ) : normalizeReferralStatus(r.status) === 'approved' ? (
         <div className="flex flex-wrap gap-2 pt-1">
           <Button size="sm" variant="outline" onClick={() => setInterventionTarget(r)}>
-            Track counseling outcome
+            Track intervention outcome
           </Button>
         </div>
       ) : null}
@@ -221,16 +221,16 @@ export default function GuidanceReferrals() {
   return (
     <div className="space-y-4 animate-fade-in min-w-0">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-        <KpiCard label="Open referrals" value={pendingCount} accent />
+        <KpiCard label="Open interventions" value={pendingCount} accent />
         <KpiCard label="Approved" value={approvedCount} />
         <KpiCard label="Rejected" value={rejectedCount} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <PageHeader title="Counselor Dashboard" description="Review and manage counseling referrals" />
+        <PageHeader title="Counselor Dashboard" description="Review and manage academic interventions" />
         <Card className="bg-card/90 w-full min-w-0 lg:col-span-2">
         <CardHeader className="pb-2 pt-4 px-4 space-y-3">
-          <CardTitle className="text-base">Referrals</CardTitle>
+          <CardTitle className="text-base">Interventions</CardTitle>
           <Tabs value={filterTab} onValueChange={(v) => setFilterTab(v as typeof filterTab)}>
             <TabsList className="grid w-full grid-cols-3 h-auto sm:h-9">
               <TabsTrigger value="pending" className="text-xs sm:text-sm">Pending ({pendingCount})</TabsTrigger>
@@ -241,13 +241,13 @@ export default function GuidanceReferrals() {
         </CardHeader>
         <CardContent className="min-w-0 px-4 pb-4">
           {isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading referrals…</p>
+            <p className="text-sm text-muted-foreground">Loading interventions…</p>
           ) : referralsError ? (
             <p className="text-sm text-destructive">
-              Could not load referrals. {referralsError instanceof Error ? referralsError.message : 'Please try again.'}
+              Could not load interventions. {referralsError instanceof Error ? referralsError.message : 'Please try again.'}
             </p>
           ) : filteredReferrals.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No referrals in this view.</p>
+            <p className="text-sm text-muted-foreground">No interventions in this view.</p>
           ) : (
             <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1">
               {filteredReferrals.map(renderReferral)}
@@ -261,7 +261,7 @@ export default function GuidanceReferrals() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {reviewTarget?.status === 'approved' ? 'Approve referral' : 'Reject referral'}
+              {reviewTarget?.status === 'approved' ? 'Approve intervention' : 'Reject intervention'}
             </DialogTitle>
             <DialogDescription>
               Add optional remarks for the student and instructor. They will be notified automatically by email.

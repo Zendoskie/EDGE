@@ -23,8 +23,8 @@ export function CounselingReferralsCard({
   showStudent = false,
   showInstructor = false,
   linkSubjects = false,
-  title = "Counseling referrals",
-  description = "Status of guidance counseling requests for your courses.",
+  title = "Academic interventions",
+  description = "Status of academic intervention requests for your courses.",
 }: Props) {
   const pendingCount = referrals.filter((r) => normalizeReferralStatus(r.status) === "pending").length;
   const display = compact ? referrals.slice(0, 5) : referrals;
@@ -47,9 +47,9 @@ export function CounselingReferralsCard({
       </CardHeader>
       <CardContent className="min-w-0">
         {loading ? (
-          <p className="text-sm text-muted-foreground">Loading referrals…</p>
+          <p className="text-sm text-muted-foreground">Loading interventions…</p>
         ) : display.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No counseling referrals yet.</p>
+          <p className="text-sm text-muted-foreground">No academic interventions yet.</p>
         ) : (
           <div className="space-y-3">
             {display.map((r) => {

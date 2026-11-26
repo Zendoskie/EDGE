@@ -44,7 +44,7 @@ const parentItems = [
 ];
 
 const guidanceItems = [
-  { title: 'Counseling Referrals', url: '/dashboard/guidance-referrals', icon: UserCheck },
+  { title: 'Academic Interventions', url: '/dashboard/guidance-referrals', icon: UserCheck },
   { title: 'Student Engagement', url: '/dashboard/guidance-engagement', icon: Activity },
   { title: 'Settings', url: '/dashboard/settings', icon: Settings },
 ];

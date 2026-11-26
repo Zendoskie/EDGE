@@ -502,7 +502,7 @@ function ProfileViewerDialog({
                 {user.role === 'guidance_counselor' && profileData && (
                   <div className="space-y-3">
                     <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                      Counseling Referrals
+                      Academic Interventions
                     </h3>
                     <div className="grid grid-cols-3 gap-3">
                       <div className="rounded-lg border border-border/50 bg-card/30 p-3 text-center">

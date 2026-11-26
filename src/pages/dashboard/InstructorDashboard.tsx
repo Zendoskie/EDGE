@@ -717,8 +717,8 @@ export default function InstructorDashboard() {
             compact
             showStudent
             linkSubjects
-            title={`Counseling referrals${pendingReferralCount > 0 ? ` (${pendingReferralCount} pending)` : ""}`}
-            description="Recent guidance counseling referrals and their approval status."
+            title={`Academic interventions${pendingReferralCount > 0 ? ` (${pendingReferralCount} pending)` : ""}`}
+            description="Recent academic interventions and their approval status."
           />
         </div>
         <Collapsible>

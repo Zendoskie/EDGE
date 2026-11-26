@@ -40,8 +40,8 @@ function notificationForReferral(
   if (role === "guidance_counselor") {
     if (eventType === "INSERT" && status === "pending") {
       return {
-        title: "New counseling referral",
-        body: "An instructor submitted a counseling referral for your review.",
+        title: "New academic intervention",
+        body: "An instructor submitted an academic intervention for your review.",
       };
     }
     return null;
@@ -50,17 +50,17 @@ function notificationForReferral(
   if (role === "student") {
     if (eventType === "INSERT") {
       return {
-        title: "Counseling referral submitted",
-        body: "Your instructor referred you for guidance counseling. Status: Pending.",
+        title: "Academic intervention submitted",
+        body: "Your instructor submitted an academic intervention. Status: Pending.",
       };
     }
     if (eventType === "UPDATE" && (status === "approved" || status === "rejected")) {
       return {
-        title: `Counseling referral ${referralStatusLabel(status).toLowerCase()}`,
+        title: `Academic intervention ${referralStatusLabel(status).toLowerCase()}`,
         body:
           status === "approved"
-            ? "Your counseling referral was approved. Your instructor may proceed with counseling support."
-            : "Your counseling referral was not approved at this time. Contact your instructor or guidance office for details.",
+            ? "Your academic intervention was approved. Your instructor may proceed with support."
+            : "Your academic intervention was not approved at this time. Contact your instructor or guidance office for details.",
       };
     }
     return null;
@@ -69,17 +69,17 @@ function notificationForReferral(
   if (role === "instructor") {
     if (eventType === "INSERT") {
       return {
-        title: "Counseling referral submitted",
-        body: `Referral sent to guidance counselor. Status: Pending. ${subjectHint}`,
+        title: "Academic intervention submitted",
+        body: `Intervention sent to guidance counselor. Status: Pending. ${subjectHint}`,
       };
     }
     if (eventType === "UPDATE" && (status === "approved" || status === "rejected")) {
       return {
-        title: `Referral ${referralStatusLabel(status).toLowerCase()}`,
+        title: `Intervention ${referralStatusLabel(status).toLowerCase()}`,
         body:
           status === "approved"
-            ? "Guidance counselor approved your counseling referral. You can now log a counseling intervention."
-            : "Guidance counselor rejected your counseling referral.",
+            ? "Guidance counselor approved your academic intervention. You can now log an intervention."
+            : "Guidance counselor rejected your academic intervention.",
       };
     }
   }

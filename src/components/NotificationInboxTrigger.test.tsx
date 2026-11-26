@@ -61,8 +61,8 @@ describe('NotificationInboxTrigger', () => {
           type="button"
           onClick={() =>
             addNotification({
-              title: 'Counseling referral',
-              body: 'You received a counseling referral. Status: Pending.',
+              title: 'Academic intervention',
+              body: 'You received an academic intervention. Status: Pending.',
               sourceName: 'Course Instructor',
               serverId: 'row-1',
               dedupeKey: 'user-inbox-notification:row-1',
@@ -87,7 +87,7 @@ describe('NotificationInboxTrigger', () => {
     expect(screen.getByRole('button', { name: /Notifications, 1 unread/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Notifications, 1 unread/i }));
 
-    expect(await screen.findByText('Counseling referral')).toBeInTheDocument();
+    expect(await screen.findByText('Academic intervention')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Open notifications' })).toBeInTheDocument();
     });

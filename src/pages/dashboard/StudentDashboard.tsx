@@ -424,7 +424,7 @@ export default function StudentDashboard() {
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0">
         <TabsList className="grid w-full grid-cols-2 h-auto sm:h-10">
           <TabsTrigger value="activity" className="text-xs sm:text-sm">Activity & engagement</TabsTrigger>
-          <TabsTrigger value="support" className="text-xs sm:text-sm">Referrals & help</TabsTrigger>
+          <TabsTrigger value="support" className="text-xs sm:text-sm">Interventions & help</TabsTrigger>
         </TabsList>
 
         <TabsContent value="activity" className="mt-3 space-y-3">
@@ -488,8 +488,8 @@ export default function StudentDashboard() {
             loading={referralsLoading}
             compact
             showInstructor
-            title="Counseling referrals"
-            description="Track whether your guidance counseling referrals are pending, approved, or rejected."
+            title="Academic interventions"
+            description="Track whether your academic interventions are pending, approved, or rejected."
           />
 
           <Collapsible>

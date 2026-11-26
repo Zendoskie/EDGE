@@ -191,7 +191,7 @@ export function engagementInterventionActionLabel(action: string): string {
     case 'mark_contacted':
       return 'Mark Student as Contacted';
     case 'guidance_counseling':
-      return 'Guidance Counseling';
+      return 'Academic Intervention';
     case 'parent_contact':
       return 'Contact Parent';
     case 'provide_learning_materials':

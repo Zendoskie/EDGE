@@ -25,7 +25,7 @@ describe('engagement-alerts labels', () => {
     expect(engagementInterventionActionLabel('schedule_consultation')).toBe('Schedule Consultation');
     expect(engagementInterventionActionLabel('add_note')).toBe('Add Engagement Note');
     expect(engagementInterventionActionLabel('mark_contacted')).toBe('Mark Student as Contacted');
-    expect(engagementInterventionActionLabel('guidance_counseling')).toBe('Guidance Counseling');
+    expect(engagementInterventionActionLabel('guidance_counseling')).toBe('Academic Intervention');
     expect(engagementInterventionActionLabel('parent_contact')).toBe('Contact Parent');
     expect(engagementInterventionActionLabel('provide_learning_materials')).toBe(
       'Provide Learning Materials',

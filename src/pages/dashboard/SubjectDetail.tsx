@@ -1222,7 +1222,7 @@ function PredictionRecommendationCell({
             onClick={onSubmitCounselingReferral}
             disabled={isSubmittingReferral}
           >
-            {isSubmittingReferral ? 'Submitting…' : 'Submit Counseling Referral'}
+            {isSubmittingReferral ? 'Submitting…' : 'Submit Academic Intervention'}
           </Button>
         ) : null}
         <Button size="sm" variant="default" className="h-8 shrink-0" onClick={onLogIntervention}>
@@ -1328,7 +1328,7 @@ function SubjectPredictions({ subjectId, subjectCode, subjectName }: { subjectId
           normalizeReferralStatus(r.status) === 'pending',
       );
       if (pendingReferral) {
-        throw new Error('A pending counseling referral already exists for this student in this subject.');
+        throw new Error('A pending academic intervention already exists for this student in this subject.');
       }
 
       const approvedReferral = counselingReferrals.find(
@@ -1338,7 +1338,7 @@ function SubjectPredictions({ subjectId, subjectCode, subjectName }: { subjectId
           normalizeReferralStatus(r.status) === 'approved',
       );
       if (approvedReferral) {
-        throw new Error('A counseling referral has already been approved for this student in this subject.');
+        throw new Error('An academic intervention has already been approved for this student in this subject.');
       }
 
       const message =
@@ -1373,7 +1373,7 @@ function SubjectPredictions({ subjectId, subjectCode, subjectName }: { subjectId
       };
     },
     onSuccess: (result) => {
-      toast.success('Counseling referral submitted.');
+      toast.success('Academic intervention submitted.');
       if (result.emailError) toast.message(result.emailError);
       else toast.message('Student and guidance counselors have been notified.');
       invalidateReferralCaches(result.studentId);
