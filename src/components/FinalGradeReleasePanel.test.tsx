@@ -249,14 +249,30 @@ describe('FinalGradeReleasePanel', () => {
     expect(onSetEnrollmentStatus).toHaveBeenCalledWith('e-s1', 'inactive');
   });
 
-  it('lists inactive students and restores them', async () => {
-    const onSetEnrollmentStatus = vi.fn();
+  it('lists inactive students and requests counselor reinstatement', async () => {
+    const onRequestReinstatement = vi.fn();
     renderPanel({
       inactiveStudents: [{ enrollmentId: 'e3', studentId: 's3', name: 'Cara Lim' }],
-      onSetEnrollmentStatus,
+      onRequestReinstatement,
     });
     expect(await screen.findByText('Inactive students')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Restore Cara Lim'));
-    expect(onSetEnrollmentStatus).toHaveBeenCalledWith('e3', 'active');
+    fireEvent.click(screen.getByLabelText('Request reinstatement for Cara Lim'));
+    expect(onRequestReinstatement).toHaveBeenCalledWith('e3');
+  });
+
+  it('shows a pending badge when the counselor has not decided yet', async () => {
+    renderPanel({
+      inactiveStudents: [
+        {
+          enrollmentId: 'e3',
+          studentId: 's3',
+          name: 'Cara Lim',
+          reinstatementRequestedAt: '2026-11-27T09:00:00.000Z',
+        },
+      ],
+      onRequestReinstatement: vi.fn(),
+    });
+    expect(await screen.findByText('Pending counselor approval')).toBeTruthy();
+    expect(screen.queryByLabelText('Request reinstatement for Cara Lim')).toBeNull();
   });
 });

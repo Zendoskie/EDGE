@@ -1,7 +1,11 @@
 import { supabase } from '@/integrations/supabase/client';
 import { interpretNotificationInvokeResult } from '@/lib/notification-invoke-result';
 
-export type ReferralNotificationEvent = 'referral_created' | 'referral_decided';
+export type ReferralNotificationEvent =
+  | 'referral_created'
+  | 'referral_decided'
+  | 'reinstatement_requested'
+  | 'dropout_meeting';
 
 export const REFERRAL_SAVED_EMAIL_FAILED = 'Intervention saved. The notification email could not be sent.';
 export const REFERRAL_SAVED_EMAIL_PARTIAL = 'Intervention saved. Some notification emails could not be sent.';

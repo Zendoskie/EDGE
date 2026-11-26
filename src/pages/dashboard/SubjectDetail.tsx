@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { emailLoggedIntervention } from '@/lib/intervention-notification';
 import { emailAttendanceUpdate } from '@/lib/attendance-update-notification';
-import { ArrowLeft, UserPlus, Plus, Trash2, CalendarCheck, Users, ClipboardList, Brain, Copy, Mail, History, Lightbulb, Activity } from 'lucide-react';
+import { ArrowLeft, UserPlus, Plus, Trash2, CalendarCheck, Users, ClipboardList, Brain, Copy, Mail, History, Lightbulb, Activity, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import { invalidateStudentLinkedCaches } from '@/lib/student-performance-scope';
 import {
@@ -89,6 +89,41 @@ export default function SubjectDetail() {
     enabled: !!id,
   });
 
+  const { data: myEnrollment } = useQuery({
+    queryKey: ['my-subject-enrollment', id, user?.id],
+    queryFn: async () => {
+      if (!user?.id || !id) return null;
+      const { data, error } = await supabase
+        .from('enrollments')
+        .select('id, status')
+        .eq('subject_id', id)
+        .eq('student_id', user.id)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!id && !!user?.id && role === 'student',
+  });
+
+  const { data: myDropoutCase } = useQuery({
+    queryKey: ['my-dropout-case', id, user?.id],
+    queryFn: async () => {
+      if (!user?.id || !id) return null;
+      const { data, error } = await supabase
+        .from('counseling_referrals')
+        .select('id, status, referral_type, reinstatement_requested_at, created_at')
+        .eq('subject_id', id)
+        .eq('student_id', user.id)
+        .eq('referral_type', 'dropout')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!id && !!user?.id && role === 'student',
+  });
+
   const copyCode = () => {
     if (!subject?.code) return;
     navigator.clipboard.writeText(subject.code);
@@ -100,6 +135,7 @@ export default function SubjectDetail() {
 
   const isInstructor = role === 'instructor';
   const backUrl = isInstructor ? '/dashboard/subjects' : '/dashboard/my-subjects';
+  const droppedOut = role === 'student' && myEnrollment?.status === 'inactive';
 
   if (!isInstructor) {
     return (
@@ -133,7 +169,11 @@ export default function SubjectDetail() {
           </div>
           </div>
         </section>
-        <StudentSubjectView subjectId={id!} subjectCode={subject.code} userId={user?.id} />
+        {droppedOut ? (
+          <DroppedSubjectGate subjectCode={subject.code} referral={myDropoutCase} />
+        ) : (
+          <StudentSubjectView subjectId={id!} subjectCode={subject.code} userId={user?.id} />
+        )}
       </div>
     );
   }
@@ -202,6 +242,58 @@ export default function SubjectDetail() {
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+/* ───── Dropped-subject gate ───── */
+function DroppedSubjectGate({
+  subjectCode,
+  referral,
+}: {
+  subjectCode: string;
+  referral: {
+    status: string;
+    reinstatement_requested_at: string | null;
+  } | null | undefined;
+}) {
+  let label = 'Guidance meeting required';
+  let message =
+    'You were marked inactive in this subject. Meet your guidance counselor before you can return to class.';
+  let variant: 'default' | 'secondary' | 'destructive' = 'secondary';
+
+  if (referral) {
+    const status = normalizeReferralStatus(referral.status);
+    if (status === 'approved') {
+      label = 'Reinstatement approved';
+      message = 'Your guidance counselor approved your return. Your access will be restored shortly.';
+      variant = 'default';
+    } else if (status === 'rejected') {
+      label = referral.reinstatement_requested_at ? 'Reinstatement not approved' : 'Dropout case closed';
+      message = 'Please contact the guidance office for next steps before returning to this subject.';
+      variant = 'destructive';
+    } else if (referral.reinstatement_requested_at) {
+      label = 'Pending counselor approval';
+      message =
+        'Your instructor requested your return. The guidance counselor must approve it after a face-to-face meeting.';
+    }
+  }
+
+  return (
+    <Card className="border-destructive/30 bg-destructive/5">
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <UserX className="h-4 w-4" />
+          {subjectCode} access paused
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <Badge variant={variant}>{label}</Badge>
+        <p className="text-muted-foreground">{message}</p>
+        <p className="text-xs text-muted-foreground">
+          Class materials, scores, and attendance stay on record. Contact the guidance office if you need help.
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 

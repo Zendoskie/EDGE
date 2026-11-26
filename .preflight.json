@@ -1,0 +1,19 @@
+{
+  "queries": [
+    {
+      "sql": "SELECT p.proname, p.pronargs, pg_get_function_arguments(p.proname) AS args FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.proname = 'complete_parent_invitation'"
+    },
+    {
+      "sql": "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'parent_registration_requests' AND column_name IN ('id_front_path','id_back_path','id_verified_at','id_verified_by','parent_user_id')"
+    },
+    {
+      "sql": "SELECT id, name, public FROM storage.buckets WHERE id = 'id-documents'"
+    },
+    {
+      "sql": "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'staff_registration_requests' AND column_name IN ('id_front_path','id_back_path')"
+    },
+    {
+      "sql": "SELECT status, count(*) FROM parent_student_links GROUP BY status"
+    }
+  ]
+}

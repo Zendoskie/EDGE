@@ -20,8 +20,12 @@ const corsHeaders = {
 type ReferralEvent =
   | "referral_created"
   | "referral_decided"
+  | "reinstatement_requested"
+  | "dropout_meeting"
   | "counseling_outcome"
   | "counselor_followup";
+
+type EmailAudience = "student" | "counselor" | "parent";
 
 function safeString(s: unknown): string | null {
   return typeof s === "string" && s.trim() ? s.trim() : null;
@@ -115,6 +119,120 @@ function buildReferralDecidedHtml(opts: {
       ${opts.instructorRemarks ? `<p><strong>Instructor remarks:</strong> ${opts.instructorRemarks}</p>` : ""}
       ${opts.counselorRemarks ? `<p><strong>Counselor remarks:</strong> ${opts.counselorRemarks}</p>` : ""}
       ${nextSteps}
+      <p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p>
+    </div>
+  `;
+}
+
+function buildDropoutCreatedHtml(opts: {
+  audience: EmailAudience;
+  studentName: string;
+  subjectCode: string;
+  subjectName: string;
+  instructorName: string;
+}) {
+  const subject = `<strong>${opts.subjectCode}</strong>${opts.subjectName ? ` — ${opts.subjectName}` : ""}`;
+  const intro =
+    opts.audience === "student"
+      ? `<p>You were marked inactive in ${subject}.</p><p>Please visit the guidance office for a face-to-face meeting before you can return to class.</p>`
+      : opts.audience === "counselor"
+        ? `<p><strong>${opts.studentName}</strong> was marked inactive in ${subject} by ${opts.instructorName}.</p><p>A face-to-face guidance meeting is required before the student can be reinstated.</p>`
+        : `<p>Your student <strong>${opts.studentName}</strong> was marked inactive in ${subject}.</p><p>A guidance meeting is required before they can return.</p>`;
+
+  return `
+    <div style="font-family: sans-serif; line-height: 1.5;">
+      ${intro}
+      <p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p>
+    </div>
+  `;
+}
+
+function buildReinstatementRequestedHtml(opts: {
+  audience: EmailAudience;
+  studentName: string;
+  subjectCode: string;
+  subjectName: string;
+  instructorName: string;
+}) {
+  const subject = `<strong>${opts.subjectCode}</strong>${opts.subjectName ? ` — ${opts.subjectName}` : ""}`;
+  const intro =
+    opts.audience === "student"
+      ? `<p>Your instructor requested your return to ${subject}.</p><p>Please meet your guidance counselor before classes resume.</p>`
+      : opts.audience === "counselor"
+        ? `<p>${opts.instructorName} requested reinstatement for <strong>${opts.studentName}</strong> in ${subject}.</p><p>Please meet the student before approving the return.</p>`
+        : `<p>Your student <strong>${opts.studentName}</strong> requested to return to ${subject}.</p><p>The guidance counselor will review after a face-to-face meeting.</p>`;
+
+  return `
+    <div style="font-family: sans-serif; line-height: 1.5;">
+      ${intro}
+      <p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p>
+    </div>
+  `;
+}
+
+function buildDropoutMeetingHtml(opts: {
+  audience: EmailAudience;
+  studentName: string;
+  subjectCode: string;
+  subjectName: string;
+  counselorRemarks: string | null;
+}) {
+  const subject = `<strong>${opts.subjectCode}</strong>${opts.subjectName ? ` — ${opts.subjectName}` : ""}`;
+  const intro =
+    opts.audience === "parent"
+      ? `<p>Your student <strong>${opts.studentName}</strong> is requested to meet the guidance counselor about ${subject}.</p>`
+      : `<p>Your guidance counselor requests a face-to-face meeting about ${subject}.</p><p>Please visit the guidance office.</p>`;
+
+  return `
+    <div style="font-family: sans-serif; line-height: 1.5;">
+      ${intro}
+      ${opts.counselorRemarks ? `<p><strong>Meeting details:</strong> ${opts.counselorRemarks}</p>` : ""}
+      <p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p>
+    </div>
+  `;
+}
+
+function buildDropoutDecidedHtml(opts: {
+  audience: EmailAudience;
+  studentName: string;
+  subjectCode: string;
+  subjectName: string;
+  decision: string;
+  reinstatementRequested: boolean;
+  counselorRemarks: string | null;
+  instructorRemarks: string | null;
+}) {
+  const subject = `<strong>${opts.subjectCode}</strong>${opts.subjectName ? ` — ${opts.subjectName}` : ""}`;
+  let intro: string;
+
+  if (opts.decision === "approved") {
+    intro =
+      opts.audience === "student"
+        ? `<p>Your guidance counselor approved your return to ${subject}. You may resume classes.</p>`
+        : opts.audience === "parent"
+          ? `<p>Reinstatement for <strong>${opts.studentName}</strong> in ${subject} was <strong>approved</strong>.</p>`
+          : `<p><strong>${opts.studentName}</strong> may return to ${subject}. The guidance counselor approved the reinstatement.</p>`;
+  } else if (opts.reinstatementRequested) {
+    intro =
+      opts.audience === "student"
+        ? `<p>Your guidance counselor did not approve your return to ${subject}. Please contact the guidance office.</p>`
+        : opts.audience === "parent"
+          ? `<p>Reinstatement for <strong>${opts.studentName}</strong> in ${subject} was <strong>not approved</strong>.</p>`
+          : `<p>The reinstatement request for <strong>${opts.studentName}</strong> in ${subject} was not approved.</p>`;
+  } else {
+    intro =
+      opts.audience === "student"
+        ? `<p>Your guidance counselor closed the dropout case for ${subject}.</p>`
+        : opts.audience === "parent"
+          ? `<p>The dropout case for <strong>${opts.studentName}</strong> in ${subject} was <strong>closed</strong>.</p>`
+          : `<p>The dropout case for <strong>${opts.studentName}</strong> in ${subject} was closed.</p>`;
+  }
+
+  return `
+    <div style="font-family: sans-serif; line-height: 1.5;">
+      ${intro}
+      ${opts.instructorRemarks ? `<p><strong>Instructor remarks:</strong> ${opts.instructorRemarks}</p>` : ""}
+      ${opts.counselorRemarks ? `<p><strong>Counselor remarks:</strong> ${opts.counselorRemarks}</p>` : ""}
       <p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p>
     </div>
   `;
@@ -325,15 +443,23 @@ serve(async (req) => {
       return await sendCounselingOutcomeEmail(supabase, user.id, safeString(body?.intervention_id));
     }
 
-    if (event !== "referral_created" && event !== "referral_decided") {
-      throw new Error("event must be referral_created or referral_decided");
+    const allowedEvents: ReferralEvent[] = [
+      "referral_created",
+      "referral_decided",
+      "reinstatement_requested",
+      "dropout_meeting",
+    ];
+    if (!event || !allowedEvents.includes(event)) {
+      throw new Error(
+        "event must be referral_created, referral_decided, reinstatement_requested, or dropout_meeting",
+      );
     }
     if (!referralId) throw new Error("referral_id is required");
 
     const { data: referral, error: referralError } = await supabase
       .from("counseling_referrals")
       .select(
-        "id, student_id, subject_id, instructor_id, prediction_id, recommendation_message, status, counselor_remarks",
+        "id, student_id, subject_id, instructor_id, prediction_id, recommendation_message, status, counselor_remarks, referral_type, reinstatement_requested_at",
       )
       .eq("id", referralId)
       .maybeSingle();
@@ -341,24 +467,30 @@ serve(async (req) => {
     if (referralError) throw referralError;
     if (!referral) throw new Error("Referral not found");
 
-    if (event === "referral_created") {
-      if (referral.instructor_id !== user.id) {
-        const { data: roleCheck } = await supabase
-          .from("user_roles")
-          .select("role")
-          .eq("user_id", user.id)
-          .eq("role", "instructor")
-          .maybeSingle();
-        if (!roleCheck) throw new Error("Only the referring instructor can send referral_created notifications");
-      }
-    } else {
+    const isDropout = referral.referral_type === "dropout";
+    const reinstatementRequested = Boolean(referral.reinstatement_requested_at);
+    const isCounselorEvent = event === "referral_decided" || event === "dropout_meeting";
+
+    if (isCounselorEvent) {
       const { data: roleCheck } = await supabase
         .from("user_roles")
         .select("role")
         .eq("user_id", user.id)
         .eq("role", "guidance_counselor")
         .maybeSingle();
-      if (!roleCheck) throw new Error("Only guidance counselors can send referral_decided notifications");
+      if (!roleCheck) throw new Error("Only guidance counselors can send this notification");
+    } else if (referral.instructor_id !== user.id) {
+      const { data: roleCheck } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", user.id)
+        .eq("role", "instructor")
+        .maybeSingle();
+      if (!roleCheck) throw new Error("Only the referring instructor can send this notification");
+    }
+
+    if (!isDropout && event !== "referral_created" && event !== "referral_decided") {
+      throw new Error("Reinstatement events only apply to dropout cases");
     }
 
     const profileIds = [referral.student_id, referral.instructor_id].filter(Boolean);
@@ -393,46 +525,57 @@ serve(async (req) => {
     const studentName = studentProfile?.full_name ?? studentProfile?.email ?? "Student";
     const instructorName = instructorProfile?.full_name ?? instructorProfile?.email ?? "Instructor";
     const instructorRemarks = referral.recommendation_message ?? null;
+    const remarks = counselorRemarks ?? referral.counselor_remarks ?? null;
 
     const emails: Array<{ to: string; subject: string; html: string }> = [];
 
-    if (event === "referral_created") {
-      const studentEmail = normalizeEmail(studentProfile?.email);
-      if (studentEmail) {
-        emails.push({
-          to: studentEmail,
-          subject: `EDGE: Academic intervention submitted — ${subjectCode}`,
-          html: buildReferralCreatedHtml({
-            studentName,
-            studentNumber: studentProfile?.student_id ?? null,
-            subjectCode,
-            subjectName,
-            instructorName,
-            riskLevel,
-            riskScore,
-            instructorRemarks,
-            isStudentRecipient: true,
-          }),
-        });
-      }
-
+    const needsCounselors =
+      (isDropout && (event === "referral_created" || event === "reinstatement_requested")) ||
+      (!isDropout && event === "referral_created");
+    const counselorRecipients: Array<{ email: string; full_name: string | null }> = [];
+    if (needsCounselors) {
       const { data: counselorRoles } = await supabase
         .from("user_roles")
         .select("user_id")
         .eq("role", "guidance_counselor");
-
       const counselorIds = (counselorRoles ?? []).map((r) => r.user_id).filter(Boolean);
       if (counselorIds.length > 0) {
         const { data: counselorProfiles } = await supabase
           .from("profiles")
           .select("user_id, email, full_name")
           .in("user_id", counselorIds);
-
         for (const counselor of counselorProfiles ?? []) {
           const counselorEmail = normalizeEmail(counselor.email);
           if (!counselorEmail) continue;
+          counselorRecipients.push({ email: counselorEmail, full_name: counselor.full_name ?? null });
+        }
+      }
+    }
+
+    if (!isDropout) {
+      if (event === "referral_created") {
+        const studentEmail = normalizeEmail(studentProfile?.email);
+        if (studentEmail) {
           emails.push({
-            to: counselorEmail,
+            to: studentEmail,
+            subject: `EDGE: Academic intervention submitted — ${subjectCode}`,
+            html: buildReferralCreatedHtml({
+              studentName,
+              studentNumber: studentProfile?.student_id ?? null,
+              subjectCode,
+              subjectName,
+              instructorName,
+              riskLevel,
+              riskScore,
+              instructorRemarks,
+              isStudentRecipient: true,
+            }),
+          });
+        }
+
+        for (const counselor of counselorRecipients) {
+          emails.push({
+            to: counselor.email,
             subject: `EDGE: New academic intervention — ${subjectCode}`,
             html: buildReferralCreatedHtml({
               studentName,
@@ -447,26 +590,136 @@ serve(async (req) => {
             }),
           });
         }
+      } else {
+        const decision = referral.status === "approved" ? "approved" : "rejected";
+
+        const studentEmail = normalizeEmail(studentProfile?.email);
+        if (studentEmail) {
+          emails.push({
+            to: studentEmail,
+            subject: `EDGE: Academic intervention ${decision} — ${subjectCode}`,
+            html: buildReferralDecidedHtml({
+              studentName,
+              subjectCode,
+              subjectName,
+              decision,
+              counselorRemarks: remarks,
+              instructorRemarks,
+              riskLevel,
+              riskScore,
+              isStudentRecipient: true,
+            }),
+          });
+        }
+
+        const instructorEmail = normalizeEmail(instructorProfile?.email);
+        if (instructorEmail) {
+          emails.push({
+            to: instructorEmail,
+            subject: `EDGE: Academic intervention ${decision} — ${subjectCode}`,
+            html: buildReferralDecidedHtml({
+              studentName,
+              subjectCode,
+              subjectName,
+              decision,
+              counselorRemarks: remarks,
+              instructorRemarks,
+              riskLevel,
+              riskScore,
+              isStudentRecipient: false,
+            }),
+          });
+        }
+      }
+    } else if (event === "referral_created") {
+      const studentEmail = normalizeEmail(studentProfile?.email);
+      if (studentEmail) {
+        emails.push({
+          to: studentEmail,
+          subject: `EDGE: Guidance meeting required — ${subjectCode}`,
+          html: buildDropoutCreatedHtml({
+            audience: "student",
+            studentName,
+            subjectCode,
+            subjectName,
+            instructorName,
+          }),
+        });
+      }
+      for (const counselor of counselorRecipients) {
+        emails.push({
+          to: counselor.email,
+          subject: `EDGE: Dropout case — ${subjectCode}`,
+          html: buildDropoutCreatedHtml({
+            audience: "counselor",
+            studentName,
+            subjectCode,
+            subjectName,
+            instructorName,
+          }),
+        });
+      }
+    } else if (event === "reinstatement_requested") {
+      const studentEmail = normalizeEmail(studentProfile?.email);
+      if (studentEmail) {
+        emails.push({
+          to: studentEmail,
+          subject: `EDGE: Reinstatement requested — ${subjectCode}`,
+          html: buildReinstatementRequestedHtml({
+            audience: "student",
+            studentName,
+            subjectCode,
+            subjectName,
+            instructorName,
+          }),
+        });
+      }
+      for (const counselor of counselorRecipients) {
+        emails.push({
+          to: counselor.email,
+          subject: `EDGE: Reinstatement request — ${subjectCode}`,
+          html: buildReinstatementRequestedHtml({
+            audience: "counselor",
+            studentName,
+            subjectCode,
+            subjectName,
+            instructorName,
+          }),
+        });
+      }
+    } else if (event === "dropout_meeting") {
+      const studentEmail = normalizeEmail(studentProfile?.email);
+      if (studentEmail) {
+        emails.push({
+          to: studentEmail,
+          subject: `EDGE: Guidance meeting — ${subjectCode}`,
+          html: buildDropoutMeetingHtml({
+            audience: "student",
+            studentName,
+            subjectCode,
+            subjectName,
+            counselorRemarks: remarks,
+          }),
+        });
       }
     } else {
       const decision = referral.status === "approved" ? "approved" : "rejected";
-      const remarks = counselorRemarks ?? referral.counselor_remarks ?? null;
+      const decisionLabel = decision === "approved" ? "approved" : reinstatementRequested ? "not approved" : "case closed";
 
       const studentEmail = normalizeEmail(studentProfile?.email);
       if (studentEmail) {
         emails.push({
           to: studentEmail,
-          subject: `EDGE: Academic intervention ${decision} — ${subjectCode}`,
-          html: buildReferralDecidedHtml({
+          subject: `EDGE: Reinstatement ${decisionLabel} — ${subjectCode}`,
+          html: buildDropoutDecidedHtml({
+            audience: "student",
             studentName,
             subjectCode,
             subjectName,
             decision,
+            reinstatementRequested,
             counselorRemarks: remarks,
             instructorRemarks,
-            riskLevel,
-            riskScore,
-            isStudentRecipient: true,
           }),
         });
       }
@@ -475,17 +728,16 @@ serve(async (req) => {
       if (instructorEmail) {
         emails.push({
           to: instructorEmail,
-          subject: `EDGE: Academic intervention ${decision} — ${subjectCode}`,
-          html: buildReferralDecidedHtml({
+          subject: `EDGE: Reinstatement ${decisionLabel} — ${subjectCode}`,
+          html: buildDropoutDecidedHtml({
+            audience: "counselor",
             studentName,
             subjectCode,
             subjectName,
             decision,
+            reinstatementRequested,
             counselorRemarks: remarks,
             instructorRemarks,
-            riskLevel,
-            riskScore,
-            isStudentRecipient: false,
           }),
         });
       }
@@ -497,10 +749,16 @@ serve(async (req) => {
         subjectId: referral.subject_id,
         subjectCode,
         referralId,
-        event,
+        event: event as
+          | "referral_created"
+          | "referral_decided"
+          | "reinstatement_requested"
+          | "dropout_meeting",
         decision: event === "referral_decided"
           ? (referral.status === "approved" ? "approved" : "rejected")
           : null,
+        referralType: isDropout ? "dropout" : "academic_risk",
+        reinstatementRequested,
       });
     } catch (parentEmailError) {
       console.error("parent referral email failed:", parentEmailError);

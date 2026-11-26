@@ -2,8 +2,20 @@ import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ReferralStatusBadge } from "@/components/ReferralStatusBadge";
 import type { CounselingReferralRow } from "@/hooks/useCounselingReferrals";
-import { normalizeReferralStatus } from "@/lib/referral-utils";
+import { isDropoutReferral, normalizeReferralStatus } from "@/lib/referral-utils";
+import { Badge } from "@/components/ui/badge";
 import { UserCheck } from "lucide-react";
+
+function dropoutStatusLabel(referral: CounselingReferralRow): string {
+  const status = normalizeReferralStatus(referral.status);
+  if (status === "approved") return "Reinstatement approved";
+  if (status === "rejected") {
+    return referral.reinstatement_requested_at ? "Reinstatement not approved" : "Dropout case closed";
+  }
+  return referral.reinstatement_requested_at
+    ? "Reinstatement requested — pending counselor approval"
+    : "Guidance meeting required";
+}
 
 type Props = {
   referrals: CounselingReferralRow[];
@@ -53,6 +65,7 @@ export function CounselingReferralsCard({
         ) : (
           <div className="space-y-3">
             {display.map((r) => {
+              const isDropout = isDropoutReferral(r);
               const subjectLabel = r.subject?.code
                 ? `${r.subject.code}${r.subject.name ? ` — ${r.subject.name}` : ""}`
                 : "Subject";
@@ -75,7 +88,15 @@ export function CounselingReferralsCard({
                 >
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
-                      {subjectInner}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {subjectInner}
+                        {isDropout ? (
+                          <Badge variant="outline" className="text-xs">Dropout</Badge>
+                        ) : null}
+                      </div>
+                      {isDropout ? (
+                        <p className="text-xs font-medium text-foreground">{dropoutStatusLabel(r)}</p>
+                      ) : null}
                       {showStudent ? (
                         <p className="text-xs text-muted-foreground truncate">
                           Student: {r.student?.full_name ?? r.student?.email ?? r.student_id}

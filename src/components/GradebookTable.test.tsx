@@ -5,6 +5,17 @@ import { GradebookTable } from '@/components/GradebookTable';
 import { gradeCellKey } from '@/lib/gradebook';
 import { buildGradebookWorkbook, workbookToArrayBuffer } from '@/lib/gradebook-excel';
 
+type ReferralBuilder = {
+  eq: () => ReferralBuilder;
+  order: () => ReferralBuilder;
+  limit: () => ReferralBuilder;
+  maybeSingle: () => Promise<{ data: unknown; error: null }>;
+  then: (
+    resolve: (value: unknown) => unknown,
+    reject: (reason: unknown) => unknown,
+  ) => Promise<unknown>;
+};
+
 vi.mock('@/lib/recalculate-risk', () => ({
   recalculateSubjectRisk: async () => ({ ok: true, count: 0 }),
 }));
@@ -35,6 +46,7 @@ const { upsert, rpc, invoke, fromCalls, updateCalls, state } = vi.hoisted(() => 
       { id: 'e2', student_id: 's2', subject_id: 'sub-1', status: 'active' },
       { id: 'e3', student_id: 's3', subject_id: 'sub-1', status: 'pending' },
     ] as Array<Record<string, unknown>>,
+    dropoutCases: [] as Array<Record<string, unknown>>,
   },
 }));
 
@@ -58,13 +70,36 @@ vi.mock('@/integrations/supabase/client', () => ({
           update: (patch: Record<string, unknown>) => ({
             eq: async (_column: string, id: string) => {
               updateCalls.push({ patch, id });
+              const enrollment = state.enrollments.find((row) => row.id === id);
               state.enrollments = state.enrollments.map((row) =>
                 row.id === id ? { ...row, ...patch } : row,
               );
+              if (patch.status === 'inactive' && enrollment) {
+                state.dropoutCases.push({
+                  id: 'drop-1',
+                  student_id: enrollment.student_id,
+                  subject_id: enrollment.subject_id,
+                  enrollment_id: id,
+                  status: 'pending',
+                  referral_type: 'dropout',
+                  reinstatement_requested_at: null,
+                });
+              }
               return { error: null };
             },
           }),
         };
+      }
+      if (table === 'counseling_referrals') {
+        const builder: ReferralBuilder = {
+          eq: () => builder,
+          order: () => builder,
+          limit: () => builder,
+          maybeSingle: async () => ({ data: state.dropoutCases[0] ?? null, error: null }),
+          then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
+            Promise.resolve({ data: state.dropoutCases, error: null }).then(resolve, reject),
+        };
+        return { select: () => builder };
       }
       if (table === 'profiles') {
         return {
@@ -181,6 +216,7 @@ beforeEach(() => {
   state.submissions = [...DEFAULT_SUBMISSIONS];
   state.releases = [];
   state.importBatches = [];
+  state.dropoutCases = [];
   state.enrollments = [
     { id: 'e1', student_id: 's1', subject_id: 'sub-1', status: 'active' },
     { id: 'e2', student_id: 's2', subject_id: 'sub-1', status: 'active' },
@@ -303,7 +339,18 @@ describe('GradebookTable', () => {
     expect(upsert).not.toHaveBeenCalled();
   });
 
-  it('marks a dropped-out student inactive and keeps them restorable', async () => {
+  it('marks a dropped-out student inactive and requests counselor reinstatement', async () => {
+    rpc.mockImplementation(async (name: string) => {
+      if (name === 'request_student_reinstatement') {
+        state.dropoutCases = state.dropoutCases.map((row) => ({
+          ...row,
+          reinstatement_requested_at: '2026-11-27T09:00:00.000Z',
+        }));
+        return { data: 'drop-1', error: null };
+      }
+      return { data: [], error: null };
+    });
+
     renderGradebook({ gradingSystem: ACTIVITY_ONLY, attendance: [] });
     fireEvent.click(await screen.findByLabelText('Mark Ana Cruz inactive'));
     const dialog = within(await screen.findByRole('alertdialog'));
@@ -313,16 +360,18 @@ describe('GradebookTable', () => {
     await waitFor(() => expect(updateCalls).toHaveLength(1));
     expect(updateCalls[0]).toEqual({ patch: { status: 'inactive' }, id: 'e1' });
 
-    // The inactive student leaves the gradebook grid but stays visible and restorable.
+    // The inactive student leaves the gradebook grid but stays visible for a reinstatement request.
     await waitFor(() => expect(screen.queryByLabelText('Ana Cruz Activity 1')).toBeNull());
     expect(await screen.findByText('Inactive students')).toBeTruthy();
-    expect(screen.getByLabelText('Restore Ana Cruz')).toBeTruthy();
+    expect(screen.getByLabelText('Request reinstatement for Ana Cruz')).toBeTruthy();
 
-    fireEvent.click(screen.getByLabelText('Restore Ana Cruz'));
-    await waitFor(() => expect(updateCalls).toHaveLength(2));
-    expect(updateCalls[1]).toEqual({ patch: { status: 'active' }, id: 'e1' });
-    await waitFor(() => expect(screen.queryByText('Inactive students')).toBeNull());
-    expect(await screen.findByLabelText('Ana Cruz Activity 1')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Request reinstatement for Ana Cruz'));
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith('request_student_reinstatement', { p_enrollment_id: 'e1' }),
+    );
+    expect(await screen.findByText('Pending counselor approval')).toBeTruthy();
+    expect(screen.queryByLabelText('Ana Cruz Activity 1')).toBeNull();
+    expect(updateCalls).toHaveLength(1);
   });
 
   it('imports an Excel file through one atomic RPC instead of client writes', async () => {

@@ -188,10 +188,13 @@ export type Database = {
         Row: {
           counselor_remarks: string | null
           created_at: string
+          enrollment_id: string | null
           id: string
           instructor_id: string
           prediction_id: string | null
           recommendation_message: string | null
+          referral_type: string
+          reinstatement_requested_at: string | null
           reviewed_at: string | null
           reviewed_by: string | null
           status: string
@@ -201,10 +204,13 @@ export type Database = {
         Insert: {
           counselor_remarks?: string | null
           created_at?: string
+          enrollment_id?: string | null
           id?: string
           instructor_id: string
           prediction_id?: string | null
           recommendation_message?: string | null
+          referral_type?: string
+          reinstatement_requested_at?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           status?: string
@@ -214,10 +220,13 @@ export type Database = {
         Update: {
           counselor_remarks?: string | null
           created_at?: string
+          enrollment_id?: string | null
           id?: string
           instructor_id?: string
           prediction_id?: string | null
           recommendation_message?: string | null
+          referral_type?: string
+          reinstatement_requested_at?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           status?: string
@@ -225,6 +234,13 @@ export type Database = {
           subject_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "counseling_referrals_enrollment_id_fkey"
+            columns: ["enrollment_id"]
+            isOneToOne: false
+            referencedRelation: "enrollments"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "counseling_referrals_prediction_id_fkey"
             columns: ["prediction_id"]

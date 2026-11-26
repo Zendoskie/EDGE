@@ -25,6 +25,8 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useTrackPageView } from '@/hooks/useActivityTracker';
 import { emailEnrollmentRequest } from '@/lib/enrollment-request-notification';
+import { useCounselingReferrals } from '@/hooks/useCounselingReferrals';
+import { isDropoutReferral, normalizeReferralStatus } from '@/lib/referral-utils';
 
 async function submitEnrollmentRequest(studentId: string, subjectId: string): Promise<string> {
   const { data: existing, error: lookupError } = await supabase
@@ -73,6 +75,7 @@ export default function MySubjects() {
   useTrackPageView('view_subject_page', null, 'My Subjects page');
 
   const programCode = (user?.user_metadata as any)?.course as string | undefined;
+  const { data: referrals = [] } = useCounselingReferrals();
 
   const { data: studentProgram } = useQuery({
     queryKey: ['student-program', user?.id],
@@ -315,12 +318,66 @@ export default function MySubjects() {
       .map((row: any) => row.subject_id)
       .filter(Boolean),
   );
+  const latestDropoutBySubject = new Map<string, (typeof referrals)[number]>();
+  for (const referral of referrals) {
+    if (!isDropoutReferral(referral)) continue;
+    const existing = latestDropoutBySubject.get(referral.subject_id);
+    if (!existing || (referral.created_at ?? '') > (existing.created_at ?? '')) {
+      latestDropoutBySubject.set(referral.subject_id, referral);
+    }
+  }
+
+  const droppedEnrollments = enrollmentsWithSubjects.filter((row: any) => row.status === 'inactive');
   const pendingOrRejected = enrollmentsWithSubjects.filter(
-    (row: any) => row.status && row.status !== 'active',
+    (row: any) => row.status && row.status !== 'active' && row.status !== 'inactive',
   );
   const availableSubjects = (allSubjects as any[]).filter(
     (s) => s.instructor_id && !enrolledSubjectIds.has(s.id),
   );
+
+  const dropoutStatusFor = (subjectId: string) => {
+    const referral = latestDropoutBySubject.get(subjectId);
+    if (!referral) {
+      return {
+        label: 'Dropped',
+        message: 'Meet your guidance counselor to request reinstatement.',
+        variant: 'destructive' as const,
+      };
+    }
+    const status = normalizeReferralStatus(referral.status);
+    if (status === 'approved') {
+      return {
+        label: 'Reinstatement approved',
+        message: 'Your counselor approved your return. Your enrollment will be restored shortly.',
+        variant: 'default' as const,
+      };
+    }
+    if (status === 'rejected') {
+      return referral.reinstatement_requested_at
+        ? {
+            label: 'Reinstatement not approved',
+            message: 'Please contact the guidance office for next steps.',
+            variant: 'destructive' as const,
+          }
+        : {
+            label: 'Case closed',
+            message: 'Please contact the guidance office if you want to return.',
+            variant: 'destructive' as const,
+          };
+    }
+    if (referral.reinstatement_requested_at) {
+      return {
+        label: 'Pending counselor approval',
+        message: 'Your instructor requested your return. Meet your guidance counselor for approval.',
+        variant: 'secondary' as const,
+      };
+    }
+    return {
+      label: 'Guidance meeting required',
+      message: 'Meet your guidance counselor before you can return to this subject.',
+      variant: 'secondary' as const,
+    };
+  };
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -514,6 +571,44 @@ export default function MySubjects() {
           )}
         </CardContent>
       </Card>
+
+      {/* Dropped subjects */}
+      {droppedEnrollments.length > 0 && (
+        <Card className="bg-card/90 interactive-lift border-destructive/30">
+          <CardHeader>
+            <CardTitle className="text-lg">Dropped subjects</CardTitle>
+            <p className="text-muted-foreground text-sm">
+              These subjects are inactive. Your guidance counselor must approve reinstatement before you can return.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {droppedEnrollments.map((row: any) => {
+                const sub = row.subjects;
+                if (!sub) return null;
+                const dropout = dropoutStatusFor(row.subject_id);
+                return (
+                  <Card key={row.id} className="border-destructive/30 bg-destructive/5">
+                    <CardContent className="p-5 space-y-3">
+                      <div className="space-y-1">
+                        <p className="font-semibold">{sub.code}</p>
+                        <p className="text-sm text-muted-foreground">{sub.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          Instructor: {((sub as any).instructor_profile?.full_name ?? '').trim() || (sub as any).instructor_profile?.email || '—'}
+                        </p>
+                      </div>
+                      <div className="space-y-1">
+                        <Badge variant={dropout.variant}>{dropout.label}</Badge>
+                        <p className="text-sm text-muted-foreground">{dropout.message}</p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Enrollment requests */}
       {pendingOrRejected.length > 0 && (

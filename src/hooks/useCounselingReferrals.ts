@@ -10,6 +10,9 @@ export type CounselingReferralRow = {
   subject_id: string;
   instructor_id: string;
   prediction_id: string | null;
+  enrollment_id: string | null;
+  referral_type: 'academic_risk' | 'dropout' | string;
+  reinstatement_requested_at: string | null;
   status: ReferralStatus | string;
   created_at: string | null;
   reviewed_at: string | null;
@@ -186,7 +189,7 @@ async function enrichReferrals(rows: Array<Record<string, unknown>>): Promise<Co
 }
 
 const REFERRAL_SELECT =
-  "id, student_id, subject_id, instructor_id, prediction_id, recommendation_message, counselor_remarks, status, created_at, reviewed_at, reviewed_by";
+  "id, student_id, subject_id, instructor_id, prediction_id, enrollment_id, referral_type, reinstatement_requested_at, recommendation_message, counselor_remarks, status, created_at, reviewed_at, reviewed_by";
 
 export function useCounselingReferrals(options?: { subjectId?: string; enabled?: boolean }) {
   const { user, role } = useAuth();

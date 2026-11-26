@@ -51,6 +51,7 @@ export function FinalGradeReleasePanel({
   previewMayBeIncomplete,
   inactiveStudents = [],
   onSetEnrollmentStatus,
+  onRequestReinstatement,
   statusUpdating = null,
 }: {
   subjectId: string;
@@ -58,9 +59,15 @@ export function FinalGradeReleasePanel({
   preview: Map<string, ReleasePreview> | null;
   hasUnsavedDrafts: boolean;
   previewMayBeIncomplete: boolean;
-  /** Students the instructor marked inactive (for example a dropout); they stay restorable here. */
-  inactiveStudents?: Array<{ enrollmentId: string; studentId: string; name: string }>;
+  /** Students the instructor marked inactive (for example a dropout); they stay listed here. */
+  inactiveStudents?: Array<{
+    enrollmentId: string;
+    studentId: string;
+    name: string;
+    reinstatementRequestedAt?: string | null;
+  }>;
   onSetEnrollmentStatus?: (enrollmentId: string, status: 'active' | 'inactive') => void;
+  onRequestReinstatement?: (enrollmentId: string) => void;
   statusUpdating?: string | null;
 }) {
   const queryClient = useQueryClient();
@@ -165,8 +172,9 @@ export function FinalGradeReleasePanel({
             Students and parents see a grade as Final only after you release it. Grades stay Provisional until then, and
             show Under review if scores, attendance, assessments or weights change after release. Uncheck a student to
             exclude them from this release; their saved grades stay in the gradebook. Mark a student inactive if they
-            dropped out or stopped attending: they leave the active roster and gradebook, are not released, and keep
-            their saved scores.
+            dropped out or stopped attending: they leave the active roster and gradebook, are not released, keep their
+            saved scores, and a dropout case is sent to the guidance counselor. The student cannot return until the
+            counselor approves reinstatement after a face-to-face meeting.
           </p>
           {preview && completeStudentIds.length > 0 ? (
             <p className="text-xs text-muted-foreground">
@@ -344,7 +352,9 @@ export function FinalGradeReleasePanel({
             <p className="text-sm font-medium">Inactive students</p>
             <p className="text-xs text-muted-foreground">
               Marked inactive after dropping out or stopping attendance. They are excluded from final grade release and
-              hidden from the gradebook; saved scores are kept. Restore a student to return them to the active roster.
+              hidden from the gradebook; saved scores are kept. A dropout case is sent to the guidance counselor.
+              Request reinstatement when the student is ready to return; the counselor must approve it after a
+              face-to-face meeting before the student can rejoin the class.
             </p>
           </div>
           <div className="overflow-auto rounded-md border border-border/60">
@@ -353,7 +363,7 @@ export function FinalGradeReleasePanel({
                 <TableRow>
                   <TableHead>Student</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="w-[120px]">Action</TableHead>
+                  <TableHead className="w-[220px]">Reinstatement</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -364,18 +374,29 @@ export function FinalGradeReleasePanel({
                       <Badge variant="secondary" className="text-xs">Inactive</Badge>
                     </TableCell>
                     <TableCell>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 px-2 text-xs"
-                        disabled={!onSetEnrollmentStatus || pending || statusUpdating === student.enrollmentId}
-                        aria-label={`Restore ${student.name}`}
-                        onClick={() => onSetEnrollmentStatus?.(student.enrollmentId, 'active')}
-                      >
-                        <RotateCcw className="mr-1 h-3.5 w-3.5" />
-                        Restore
-                      </Button>
+                      {student.reinstatementRequestedAt ? (
+                        <div className="space-y-1">
+                          <Badge variant="outline" className="text-xs">Pending counselor approval</Badge>
+                          <p className="text-xs text-muted-foreground">
+                            Requested {new Date(student.reinstatementRequestedAt).toLocaleString()}
+                          </p>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs"
+                          disabled={
+                            !onRequestReinstatement || pending || statusUpdating === student.enrollmentId
+                          }
+                          aria-label={`Request reinstatement for ${student.name}`}
+                          onClick={() => onRequestReinstatement?.(student.enrollmentId)}
+                        >
+                          <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                          Request reinstatement
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -396,8 +417,9 @@ export function FinalGradeReleasePanel({
             <AlertDialogTitle>Mark {confirmInactive?.name ?? 'this student'} as inactive?</AlertDialogTitle>
             <AlertDialogDescription>
               This records that the student dropped out or is no longer attending. They are removed from the active
-              roster, gradebook, and final grade release. Saved scores and any released grade stay on record. You can
-              restore them from the inactive students list.
+              roster, gradebook, and final grade release. Saved scores and any released grade stay on record. A dropout
+              case is sent to the guidance counselor, and the student must meet the counselor before returning. Use
+              Request reinstatement in the inactive students list when the student is ready to come back.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

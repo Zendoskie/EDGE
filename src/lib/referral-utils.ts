@@ -1,4 +1,13 @@
 export type ReferralStatus = "pending" | "approved" | "rejected";
+export type ReferralType = "academic_risk" | "dropout";
+
+export function normalizeReferralType(type: unknown): ReferralType {
+  return type === "dropout" ? "dropout" : "academic_risk";
+}
+
+export function isDropoutReferral(row: { referral_type?: unknown } | null | undefined): boolean {
+  return normalizeReferralType(row?.referral_type) === "dropout";
+}
 
 export function normalizeReferralStatus(status: unknown): ReferralStatus {
   if (typeof status !== "string") return "pending";

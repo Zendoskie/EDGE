@@ -27,6 +27,7 @@ import { recalculateSubjectRisk } from '@/lib/recalculate-risk';
 import { subjectReleaseKey } from '@/lib/final-grade-freshness';
 import { missingItemLabel } from '@/lib/final-grade-status';
 import { gradeItemPercent } from '@/lib/weighted-grading';
+import { sendReferralNotification } from '@/lib/referral-notifications';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { FinalGradeReleasePanel, type ReleasePreview } from '@/components/FinalGradeReleasePanel';
 import { GradeImportDialog } from '@/components/GradeImportDialog';
@@ -67,6 +68,16 @@ type ActivityRow = {
   max_score: number;
   subject_id: string | null;
   created_at: string | null;
+};
+
+type DropoutCaseRow = {
+  id: string;
+  student_id: string;
+  subject_id: string;
+  enrollment_id: string | null;
+  status: string;
+  referral_type: string;
+  reinstatement_requested_at: string | null;
 };
 
 export function GradebookTable({
@@ -144,6 +155,29 @@ export function GradebookTable({
     [enrollments],
   );
 
+  const { data: dropoutCases = [] } = useQuery<DropoutCaseRow[]>({
+    queryKey: ['dropout-cases', subjectId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('counseling_referrals')
+        .select('id, student_id, subject_id, enrollment_id, status, referral_type, reinstatement_requested_at')
+        .eq('subject_id', subjectId)
+        .eq('referral_type', 'dropout');
+      if (error) throw error;
+      return (data ?? []) as DropoutCaseRow[];
+    },
+  });
+
+  const pendingDropoutByEnrollment = useMemo(() => {
+    const map = new Map<string, DropoutCaseRow>();
+    for (const dropoutCase of dropoutCases) {
+      if (dropoutCase.status !== 'pending') continue;
+      if (dropoutCase.enrollment_id) map.set(dropoutCase.enrollment_id, dropoutCase);
+      map.set(`${dropoutCase.student_id}:${dropoutCase.subject_id}`, dropoutCase);
+    }
+    return map;
+  }, [dropoutCases]);
+
   /** Dropped-out students keep their enrollment row and saved grades, but leave the active roster. */
   const inactiveStudents = useMemo(
     () =>
@@ -152,23 +186,94 @@ export function GradebookTable({
         .sort((a, b) =>
           (a.profile?.full_name || '').localeCompare(b.profile?.full_name || '', undefined, { sensitivity: 'base' }),
         )
-        .map((row) => ({
-          enrollmentId: row.id,
-          studentId: row.student_id as string,
-          name: row.profile?.full_name || 'Student',
-        })),
-    [enrollments],
+        .map((row) => {
+          const dropoutCase =
+            pendingDropoutByEnrollment.get(row.id) ??
+            pendingDropoutByEnrollment.get(`${row.student_id}:${row.subject_id}`);
+          return {
+            enrollmentId: row.id,
+            studentId: row.student_id as string,
+            name: row.profile?.full_name || 'Student',
+            reinstatementRequestedAt: dropoutCase?.reinstatement_requested_at ?? null,
+          };
+        }),
+    [enrollments, pendingDropoutByEnrollment],
   );
 
   const setEnrollmentStatus = useMutation({
-    mutationFn: async ({ enrollmentId, status }: { enrollmentId: string; status: 'active' | 'inactive' }) => {
+    mutationFn: async ({
+      enrollmentId,
+      studentId,
+      status,
+    }: {
+      enrollmentId: string;
+      studentId: string;
+      status: 'active' | 'inactive';
+    }) => {
       const { error } = await supabase.from('enrollments').update({ status }).eq('id', enrollmentId);
       if (error) throw error;
-      return status;
+
+      let emailError: string | null = null;
+      if (status === 'inactive') {
+        const { data: referral, error: referralError } = await supabase
+          .from('counseling_referrals')
+          .select('id')
+          .eq('student_id', studentId)
+          .eq('subject_id', subjectId)
+          .eq('referral_type', 'dropout')
+          .eq('status', 'pending')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (!referralError && referral?.id) {
+          const email = await sendReferralNotification({
+            event: 'referral_created',
+            referralId: referral.id,
+          });
+          emailError = email.emailError;
+        }
+      }
+
+      return { status, emailError };
     },
-    onSuccess: (status) => {
+    onSuccess: ({ status, emailError }) => {
       queryClient.invalidateQueries({ queryKey: ['enrollments', subjectId] });
-      toast.success(status === 'inactive' ? 'Student marked inactive' : 'Student restored to active');
+      queryClient.invalidateQueries({ queryKey: ['dropout-cases', subjectId] });
+      queryClient.invalidateQueries({ queryKey: ['guidance-referrals'] });
+      toast.success(
+        status === 'inactive'
+          ? 'Student marked inactive. A dropout case was sent to the guidance counselor.'
+          : 'Student restored to active',
+      );
+      if (emailError) toast.message(emailError);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const requestReinstatement = useMutation({
+    mutationFn: async (enrollmentId: string) => {
+      const { data, error } = await supabase.rpc('request_student_reinstatement', {
+        p_enrollment_id: enrollmentId,
+      });
+      if (error) throw error;
+
+      const referralId = typeof data === 'string' ? data : null;
+      let emailError: string | null = null;
+      if (referralId) {
+        const email = await sendReferralNotification({
+          event: 'reinstatement_requested',
+          referralId,
+        });
+        emailError = email.emailError;
+      }
+      return { emailError };
+    },
+    onSuccess: ({ emailError }) => {
+      queryClient.invalidateQueries({ queryKey: ['dropout-cases', subjectId] });
+      queryClient.invalidateQueries({ queryKey: ['enrollments', subjectId] });
+      queryClient.invalidateQueries({ queryKey: ['guidance-referrals'] });
+      toast.success('Reinstatement requested. Waiting for guidance counselor approval.');
+      if (emailError) toast.message(emailError);
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -730,9 +835,21 @@ export function GradebookTable({
         hasUnsavedDrafts={hasUnsavedDrafts}
         previewMayBeIncomplete={previewMayBeIncomplete}
         inactiveStudents={inactiveStudents}
-        onSetEnrollmentStatus={(enrollmentId, status) => setEnrollmentStatus.mutate({ enrollmentId, status })}
+        onSetEnrollmentStatus={(enrollmentId, status) => {
+          const enrollment = enrollments.find((row) => row.id === enrollmentId);
+          setEnrollmentStatus.mutate({
+            enrollmentId,
+            studentId: enrollment?.student_id ?? '',
+            status,
+          });
+        }}
+        onRequestReinstatement={(enrollmentId) => requestReinstatement.mutate(enrollmentId)}
         statusUpdating={
-          setEnrollmentStatus.isPending ? setEnrollmentStatus.variables?.enrollmentId ?? null : null
+          setEnrollmentStatus.isPending
+            ? setEnrollmentStatus.variables?.enrollmentId ?? null
+            : requestReinstatement.isPending
+              ? requestReinstatement.variables ?? null
+              : null
         }
       />
 

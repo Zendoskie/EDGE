@@ -259,8 +259,10 @@ export async function emailLinkedParentsReferralUpdate(
     subjectId: string;
     subjectCode: string;
     referralId: string;
-    event: "referral_created" | "referral_decided";
+    event: "referral_created" | "referral_decided" | "reinstatement_requested" | "dropout_meeting";
     decision?: string | null;
+    referralType?: "academic_risk" | "dropout";
+    reinstatementRequested?: boolean;
   },
 ): Promise<ParentEmailCounts> {
   let sent = 0;
@@ -281,6 +283,8 @@ export async function emailLinkedParentsReferralUpdate(
     subjectCode: input.subjectCode,
     event: input.event,
     decision: input.decision ?? null,
+    referralType: input.referralType,
+    reinstatementRequested: input.reinstatementRequested,
   });
 
   for (const parent of parents) {

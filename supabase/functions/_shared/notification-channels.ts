@@ -808,11 +808,46 @@ export function parentRiskTransitionEmail(input: {
 export function parentReferralUpdateEmail(input: {
   studentName?: string | null;
   subjectCode?: string | null;
-  event: "referral_created" | "referral_decided";
+  event: "referral_created" | "referral_decided" | "reinstatement_requested" | "dropout_meeting";
   decision?: string | null;
+  referralType?: "academic_risk" | "dropout";
+  reinstatementRequested?: boolean;
 }): { subject: string; html: string } {
   const student = escapeHtml(input.studentName?.trim() || "your student");
   const code = escapeHtml(input.subjectCode?.trim() || "a course");
+
+  if (input.referralType === "dropout") {
+    if (input.event === "referral_created") {
+      return {
+        subject: `EDGE: Dropout update for ${student}`,
+        html: `<div style="font-family: sans-serif; line-height: 1.5;"><p>Your student <strong>${student}</strong> was marked inactive in <strong>${code}</strong>.</p><p>A guidance meeting is required before they can return.</p><p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p></div>`,
+      };
+    }
+    if (input.event === "reinstatement_requested") {
+      return {
+        subject: `EDGE: Reinstatement requested for ${student}`,
+        html: `<div style="font-family: sans-serif; line-height: 1.5;"><p>Your student <strong>${student}</strong> requested to return to <strong>${code}</strong>.</p><p>The guidance counselor will review after a face-to-face meeting.</p><p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p></div>`,
+      };
+    }
+    if (input.event === "dropout_meeting") {
+      return {
+        subject: `EDGE: Guidance meeting for ${student}`,
+        html: `<div style="font-family: sans-serif; line-height: 1.5;"><p>Your student <strong>${student}</strong> is requested to meet the guidance counselor about <strong>${code}</strong>.</p><p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p></div>`,
+      };
+    }
+
+    const decisionLabel =
+      input.decision === "approved"
+        ? "approved"
+        : input.reinstatementRequested
+          ? "not approved"
+          : "closed";
+    return {
+      subject: `EDGE: Reinstatement ${decisionLabel} — ${student}`,
+      html: `<div style="font-family: sans-serif; line-height: 1.5;"><p>The dropout case for <strong>${student}</strong> in <strong>${code}</strong> was <strong>${escapeHtml(decisionLabel)}</strong>.</p><p>Sign in to EDGE for available details.</p><p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p></div>`,
+    };
+  }
+
   if (input.event === "referral_created") {
     return {
       subject: `EDGE: Academic intervention for ${student}`,
