@@ -2,20 +2,34 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GradebookTable } from '@/components/GradebookTable';
+import { gradeCellKey } from '@/lib/gradebook';
+import { buildGradebookWorkbook, workbookToArrayBuffer } from '@/lib/gradebook-excel';
 
 vi.mock('@/lib/recalculate-risk', () => ({
   recalculateSubjectRisk: async () => ({ ok: true, count: 0 }),
 }));
 
 const { upsert, rpc, invoke, fromCalls, updateCalls, state } = vi.hoisted(() => ({
-  upsert: vi.fn(async () => ({ error: null })),
-  rpc: vi.fn(async () => ({ data: [] as Array<Record<string, string>>, error: null })),
-  invoke: vi.fn(async () => ({ data: { success: true }, error: null })),
+  upsert: vi.fn(
+    async (
+      _rows: Array<Record<string, unknown>> | Record<string, unknown>,
+      _options?: { onConflict?: string },
+    ) => ({ error: null }),
+  ),
+  rpc: vi.fn(async (_name: string, _args?: Record<string, unknown>) => ({
+    data: [] as unknown,
+    error: null,
+  })),
+  invoke: vi.fn(async (_fn: string, _options?: { body?: unknown }) => ({
+    data: { success: true },
+    error: null,
+  })),
   fromCalls: [] as string[],
   updateCalls: [] as Array<{ patch: Record<string, unknown>; id: string }>,
   state: {
     submissions: [] as Array<Record<string, unknown>>,
     releases: [] as Array<Record<string, unknown>>,
+    importBatches: [] as Array<Record<string, unknown>>,
     enrollments: [
       { id: 'e1', student_id: 's1', subject_id: 'sub-1', status: 'active' },
       { id: 'e2', student_id: 's2', subject_id: 'sub-1', status: 'active' },
@@ -78,6 +92,17 @@ vi.mock('@/integrations/supabase/client', () => ({
           }),
         };
       }
+      if (table === 'grade_import_batches') {
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => ({
+                limit: async () => ({ data: state.importBatches, error: null }),
+              }),
+            }),
+          }),
+        };
+      }
       return {
         select: () => ({
           in: async () => ({ data: state.submissions, error: null }),
@@ -125,9 +150,37 @@ function renderGradebook(extras: GradebookExtras = {}) {
 
 const ACTIVITY_ONLY = { activity_weight: 100, project_weight: 0, attendance_weight: 0, exam_weight: 0 };
 
+function gradeWorkbookFile() {
+  const workbook = buildGradebookWorkbook({
+    subjectId: 'sub-1',
+    subjectCode: 'PL101',
+    subjectName: 'Programming Logic',
+    activities: [
+      { id: 'act-1', title: 'Activity 1', type: 'activity', maxScore: 100 },
+      { id: 'quiz-1', title: 'Quiz 1', type: 'quiz', maxScore: 50 },
+    ],
+    students: [
+      { studentId: '23-1', fullName: 'Ana Cruz', userId: 's1' },
+      { studentId: '23-2', fullName: 'Ben Diaz', userId: 's2' },
+    ],
+    scores: {
+      [gradeCellKey('s1', 'quiz-1')]: 40,
+      [gradeCellKey('s2', 'act-1')]: 80,
+    },
+  });
+  const buffer = workbookToArrayBuffer(workbook);
+  const file = new File([buffer], 'PL101-grades.xlsx', {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  // jsdom's File does not implement arrayBuffer(), so provide it for the upload handler.
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => buffer });
+  return file;
+}
+
 beforeEach(() => {
   state.submissions = [...DEFAULT_SUBMISSIONS];
   state.releases = [];
+  state.importBatches = [];
   state.enrollments = [
     { id: 'e1', student_id: 's1', subject_id: 'sub-1', status: 'active' },
     { id: 'e2', student_id: 's2', subject_id: 'sub-1', status: 'active' },
@@ -270,6 +323,86 @@ describe('GradebookTable', () => {
     expect(updateCalls[1]).toEqual({ patch: { status: 'active' }, id: 'e1' });
     await waitFor(() => expect(screen.queryByText('Inactive students')).toBeNull());
     expect(await screen.findByLabelText('Ana Cruz Activity 1')).toBeTruthy();
+  });
+
+  it('imports an Excel file through one atomic RPC instead of client writes', async () => {
+    upsert.mockClear();
+    rpc.mockReset();
+    rpc.mockImplementation(async (name: string) => {
+      if (name === 'import_gradebook') {
+        return { data: { batch_id: 'batch-1', grades: 1, max_scores: 0 }, error: null };
+      }
+      return { data: [], error: null };
+    });
+    renderGradebook();
+    await screen.findByLabelText('Ana Cruz Activity 1');
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [gradeWorkbookFile()] } });
+
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(await dialog.findByRole('button', { name: /import 1 grade/i }));
+
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith(
+        'import_gradebook',
+        expect.objectContaining({
+          p_subject_id: 'sub-1',
+          p_file_name: 'PL101-grades.xlsx',
+          p_grades: [
+            {
+              student_id: 's2',
+              activity_id: 'act-1',
+              score: 80,
+              assessment_type: 'activity',
+            },
+          ],
+          p_max_scores: [],
+        }),
+      ),
+    );
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it('undoes the newest import from the import history popover', async () => {
+    state.importBatches = [
+      {
+        id: 'batch-9',
+        subject_id: 'sub-1',
+        imported_by: 'instructor-1',
+        file_name: 'PL101-grades.xlsx',
+        grades_count: 2,
+        max_scores_count: 0,
+        undone_at: null,
+        created_at: '2026-11-10T08:00:00Z',
+      },
+    ];
+    rpc.mockReset();
+    rpc.mockImplementation(async (name: string) => {
+      if (name === 'undo_grade_import') {
+        return {
+          data: {
+            restored: 2,
+            removed: 0,
+            skipped: 0,
+            max_scores_restored: 0,
+            max_scores_skipped: 0,
+          },
+          error: null,
+        };
+      }
+      return { data: [], error: null };
+    });
+    renderGradebook();
+
+    const historyButton = await screen.findByRole('button', { name: /import history/i });
+    await waitFor(() => expect((historyButton as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(historyButton);
+    fireEvent.click(await screen.findByRole('button', { name: /^undo$/i }));
+
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith('undo_grade_import', { p_batch_id: 'batch-9' }),
+    );
   });
 });
 

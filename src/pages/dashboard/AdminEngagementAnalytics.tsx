@@ -31,10 +31,6 @@ import {
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { useAdminEngagementAnalytics } from '@/hooks/useAdminEngagementAnalytics';
-import {
-  exportEngagementAnalyticsToExcel,
-  exportEngagementAnalyticsToPdf,
-} from '@/lib/engagement-export';
 import { EngagementBadge } from '@/components/EngagementBadge';
 import { InsightsChartFrame } from '@/components/insights/InsightsChartFrame';
 import { AnimatedNumber } from '@/components/motion/AnimatedNumber';
@@ -116,8 +112,9 @@ export default function AdminEngagementAnalytics() {
     return <Navigate to="/dashboard" replace />;
   }
 
-  const handleExcel = () => {
+  const handleExcel = async () => {
     try {
+      const { exportEngagementAnalyticsToExcel } = await import('@/lib/engagement-export');
       exportEngagementAnalyticsToExcel(exportRows);
       toast.success('Excel export downloaded');
     } catch (e) {
@@ -125,8 +122,9 @@ export default function AdminEngagementAnalytics() {
     }
   };
 
-  const handlePdf = () => {
+  const handlePdf = async () => {
     try {
+      const { exportEngagementAnalyticsToPdf } = await import('@/lib/engagement-export');
       const active = data?.activeInactive.find((x) => x.key === 'active')?.value ?? 0;
       const inactive = data?.activeInactive.find((x) => x.key === 'inactive')?.value ?? 0;
       exportEngagementAnalyticsToPdf(exportRows, [

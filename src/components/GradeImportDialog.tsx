@@ -112,7 +112,7 @@ export function GradeImportDialog({
           </div>
         ) : null}
 
-        <DialogFooter className="gap-2">
+        <DialogFooter className="sticky bottom-0 gap-2 bg-card pt-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={importing}>
             Cancel
           </Button>
@@ -144,10 +144,10 @@ function SummaryTile({
 }) {
   return (
     <div className="rounded-md border border-border/70 bg-muted/20 p-2.5">
-      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
       <div className="mt-0.5 flex items-center gap-1 text-lg font-semibold leading-none">
         {value}
-        {tone === 'good' ? <Badge variant="secondary" className="text-[10px]">ready</Badge> : null}
+        {tone === 'good' ? <Badge variant="secondary" className="text-xs">ready</Badge> : null}
       </div>
     </div>
   );

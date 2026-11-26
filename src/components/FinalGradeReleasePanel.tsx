@@ -30,7 +30,7 @@ const MAX_LISTED_MISSING = 3;
 function MissingList({ missing }: { missing: MissingItem[] }) {
   const shown = missing.slice(0, MAX_LISTED_MISSING);
   return (
-    <ul className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
+    <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
       {shown.map((item, i) => (
         <li key={i}>{missingItemLabel(item)}</li>
       ))}
@@ -297,7 +297,7 @@ export function FinalGradeReleasePanel({
                       </>
                     )}
                     {canInclude && !isIncluded ? (
-                      <p className="mt-1 text-[11px] text-muted-foreground">Excluded from this release</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Excluded from this release</p>
                     ) : null}
                   </TableCell>
                   <TableCell className="align-top">
@@ -310,7 +310,7 @@ export function FinalGradeReleasePanel({
                       />
                     </div>
                     {row && row.status === 'needs_review' ? (
-                      <p className="mt-1 text-[11px] text-muted-foreground">{reviewReasonLabel(row.review_reason)}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{reviewReasonLabel(row.review_reason)}</p>
                     ) : null}
                   </TableCell>
                   <TableCell className="align-top">

@@ -543,7 +543,7 @@ export default function Landing() {
                     f.title.includes("Continuous")) && (
                     <Badge
                       variant="outline"
-                      className="mb-3 border-violet-500/35 text-[10px] font-normal text-violet-700 dark:text-violet-300"
+                      className="mb-3 border-violet-500/35 text-xs font-normal text-violet-700 dark:text-violet-300"
                     >
                       Uses LLMs
                     </Badge>

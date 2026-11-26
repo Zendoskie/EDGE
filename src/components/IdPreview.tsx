@@ -33,7 +33,7 @@ function IdImage({ label, path }: { label: string; path: string | null | undefin
             alt={`${label} of submitted ID`}
             className="h-40 w-full rounded-lg border border-border/50 object-contain bg-muted/30"
           />
-          <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground group-hover:text-foreground">
+          <span className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground group-hover:text-foreground">
             <ExternalLink className="h-3 w-3" /> Open full image
           </span>
         </a>

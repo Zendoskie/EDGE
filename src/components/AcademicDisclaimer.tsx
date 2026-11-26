@@ -35,7 +35,7 @@ export function AcademicDisclaimer({ variant = 'full', className }: Props) {
         role="note"
         aria-label={ACADEMIC_DISCLAIMER_TITLE}
       >
-        <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed text-pretty">
+        <p className="text-xs text-muted-foreground leading-relaxed text-pretty">
           {ACADEMIC_DISCLAIMER_FULL}
         </p>
       </aside>
@@ -54,7 +54,7 @@ export function AcademicDisclaimer({ variant = 'full', className }: Props) {
       >
         <div className="flex gap-2 sm:gap-3 min-w-0">
           <Info className="h-4 w-4 shrink-0 text-primary mt-0.5" aria-hidden />
-          <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed text-pretty min-w-0 flex-1">
+          <p className="text-xs text-muted-foreground leading-relaxed text-pretty min-w-0 flex-1">
             {ACADEMIC_DISCLAIMER_FULL}
           </p>
         </div>

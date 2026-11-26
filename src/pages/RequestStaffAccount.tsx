@@ -488,7 +488,7 @@ function InvitationForm({ token }: { token: string }) {
                   tabIndex={-1}
                   className="cursor-default select-none bg-muted/40 text-muted-foreground focus-visible:ring-0"
                 />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] uppercase tracking-wider text-muted-foreground/60">
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs uppercase tracking-wider text-muted-foreground/60">
                   locked
                 </span>
               </div>
@@ -566,7 +566,7 @@ function InvitationForm({ token }: { token: string }) {
 function ReadonlyField({ label, value }: { label: string; value: string }) {
   return (
     <div className="space-y-0.5">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
       <p className="text-sm font-medium text-foreground">{value}</p>
     </div>
   );

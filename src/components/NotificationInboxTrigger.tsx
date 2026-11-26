@@ -34,7 +34,7 @@ export function NotificationInboxTrigger() {
               >
                 <Bell className={cn("h-4 w-4", unreadCount > 0 && "text-primary")} />
                 {unreadCount > 0 ? (
-                  <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground">
+                  <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-bold leading-none text-destructive-foreground">
                     {unreadCount > 99 ? "99+" : unreadCount}
                   </span>
                 ) : null}
@@ -70,12 +70,12 @@ export function NotificationInboxTrigger() {
                     !n.read && "bg-primary/5",
                   )}
                 >
-                  <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-primary/90">
+                  <p className="mb-1 text-xs font-medium uppercase tracking-wide text-primary/90">
                     From {n.sourceName}
                   </p>
                   <p className="text-sm font-medium leading-snug">{n.title}</p>
                   <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{n.body}</p>
-                  <p className="mt-1.5 text-[10px] text-muted-foreground/80">
+                  <p className="mt-1.5 text-xs text-muted-foreground/80">
                     {formatDistanceToNow(n.createdAt, { addSuffix: true })}
                   </p>
                 </li>

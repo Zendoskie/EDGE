@@ -1,6 +1,6 @@
 # Setting up a new Supabase project (fresh account)
 
-Use this when you've linked the codebase to a **new** Supabase project (e.g. [your project](https://supabase.com/dashboard/project/gvtvuopmybdmwfinxtou)) and need to create the database from scratch.
+Use this when you've linked the codebase to a **new** Supabase project (e.g. [your project](https://supabase.com/dashboard/project/YOUR_PROJECT_REF)) and need to create the database from scratch.
 
 ---
 
@@ -13,7 +13,7 @@ You can do this in one of two ways.
 From the project root:
 
 ```bash
-npx supabase link --project-ref gvtvuopmybdmwfinxtou
+npx supabase link --project-ref YOUR_PROJECT_REF
 npx supabase db push
 ```
 
@@ -21,7 +21,7 @@ When prompted, use your database password (from **Project Settings → Database*
 
 ### Option B: SQL Editor in the Dashboard
 
-1. Open your project: **https://supabase.com/dashboard/project/gvtvuopmybdmwfinxtou**
+1. Open your project: **https://supabase.com/dashboard/project/YOUR_PROJECT_REF**
 2. Go to **SQL Editor**.
 3. Run each migration **in this order** (one block at a time, or combine into one script):
 
@@ -53,7 +53,7 @@ Copy the contents of each file and run them in the SQL Editor in the order above
 3. In your repo, create or edit `.env` (or `.env.local`) in the project root:
 
 ```env
-VITE_SUPABASE_URL=https://gvtvuopmybdmwfinxtou.supabase.co
+VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=your_anon_key_here
 ```
 
@@ -69,7 +69,7 @@ The **predict-risk** function runs rule-based risk classification (no external A
 
    ```bash
    npx supabase login
-   npx supabase link --project-ref gvtvuopmybdmwfinxtou
+   npx supabase link --project-ref YOUR_PROJECT_REF
    ```
 
 2. Deploy the function:
@@ -135,7 +135,7 @@ npx supabase secrets set EDGE_RISK_EMAILS_ENABLED=true --project-ref <project-re
 
 The **`ai-coach`** Edge Function powers:
 
-- **AI Coach** popup (student dashboard / insights) when the latest prediction is **Critical** or **At Risk**
+- **AI Coach** popup for signed-in students (student dashboard / insights); the proactive at-risk briefing and risk badge appear when the latest prediction is **Critical** or **At Risk**
 - **AI insight** on **Performance Insights → AI Predictions** (student + instructor)
 
 ### 1) OpenAI API key
@@ -145,17 +145,17 @@ Create a key at [OpenAI](https://platform.openai.com/).
 ### 2) Supabase secrets (do not put the key in `VITE_*` env vars)
 
 ```bash
-npx supabase secrets set OPENAI_API_KEY=sk-YOUR_KEY --env prod
+npx supabase secrets set OPENAI_API_KEY=sk-YOUR_KEY --project-ref YOUR_PROJECT_REF
 # Optional (defaults to gpt-5.4-mini in the Edge Function)
-npx supabase secrets set OPENAI_MODEL=gpt-5.4-mini --env prod
+npx supabase secrets set OPENAI_MODEL=gpt-5.4-mini --project-ref YOUR_PROJECT_REF
 ```
 
 Optional:
 
 ```bash
-npx supabase secrets set FRONTEND_URL=https://YOUR-APP.vercel.app --project-ref zqmptaazjlovnrnzjbmy
-npx supabase secrets set APP_URL=https://YOUR-APP.vercel.app --project-ref zqmptaazjlovnrnzjbmy
-npx supabase secrets set AI_COACH_ENABLED=true --env prod
+npx supabase secrets set FRONTEND_URL=https://YOUR-APP.vercel.app --project-ref YOUR_PROJECT_REF
+npx supabase secrets set APP_URL=https://YOUR-APP.vercel.app --project-ref YOUR_PROJECT_REF
+npx supabase secrets set AI_COACH_ENABLED=true --project-ref YOUR_PROJECT_REF
 ```
 
 ### 3) Deploy
@@ -165,7 +165,7 @@ npx supabase functions deploy ai-coach
 ```
 
 Notes:
-- The AI coach chat only responds when the student is `critical` or `at_risk` (latest `predictions` row).
+- The AI coach chat responds to any signed-in student. The proactive at-risk briefing and risk badge appear only when the latest `predictions` row is `critical` or `at_risk`.
 - If you see **Invalid JWT**, refresh the page or sign out/in; ensure `.env` points at the same Supabase project where `ai-coach` is deployed.
 
 ---

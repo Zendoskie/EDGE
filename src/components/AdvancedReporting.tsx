@@ -89,7 +89,7 @@ async function buildInstructorReportPdf(
     body: subjectList.length
       ? subjectList.map((s) => [s.code ?? '', s.name ?? ''])
       : [['—', 'No subjects']],
-    styles: { fontSize: 9 },
+    styles: { fontSize: 10 },
   });
 
   let nextY = doc.lastAutoTable?.finalY ?? y + 20;
@@ -113,7 +113,7 @@ async function buildInstructorReportPdf(
         p.risk_score != null ? String(p.risk_score) : '—',
         p.created_at ? new Date(p.created_at).toLocaleDateString() : '—',
       ]),
-      styles: { fontSize: 9 },
+      styles: { fontSize: 10 },
     });
     nextY = doc.lastAutoTable?.finalY ?? nextY + 20;
     nextY += 10;
@@ -143,7 +143,7 @@ async function buildInstructorReportPdf(
     }
   }
 
-  doc.setFontSize(9);
+  doc.setFontSize(10);
   doc.setTextColor(100);
   doc.text(
     'Generated in EDGE (client-side). For engagement campus exports, use Admin Engagement Analytics.',

@@ -126,7 +126,7 @@ export function InterventionJourneyTimeline({
               </motion.div>
               <span
                 className={cn(
-                  'max-w-full text-center text-[10px] leading-tight text-muted-foreground sm:text-xs',
+                  'max-w-full text-center text-xs leading-tight text-muted-foreground',
                   (step.state === 'complete' || step.state === 'current') &&
                     'font-medium text-foreground',
                   step.state === 'attention' && 'font-medium text-destructive',

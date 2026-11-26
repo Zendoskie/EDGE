@@ -632,7 +632,7 @@ body:has(.edge-auth) {
 
 .edge-auth-error {
   color: #ff8b9a;
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
 }
 
 .edge-auth-status {
@@ -672,7 +672,7 @@ body:has(.edge-auth) {
   background: rgba(183, 121, 31, 0.14);
   color: #f6ddb0;
   padding: 0.75rem 0.85rem;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   line-height: 1.45;
 }
 
@@ -696,7 +696,7 @@ body:has(.edge-auth) {
 .edge-auth-locked legend {
   padding: 0 0.3rem;
   color: #9aa3b8;
-  font-size: 0.72rem;
+  font-size: 0.8125rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }

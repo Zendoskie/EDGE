@@ -72,7 +72,7 @@ function SideUploader({
           />
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-medium text-foreground">{file.name}</p>
-            <p className="text-[11px] text-muted-foreground">{(file.size / 1024).toFixed(0)} KB</p>
+            <p className="text-xs text-muted-foreground">{(file.size / 1024).toFixed(0)} KB</p>
           </div>
           <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${label}`} onClick={() => onFile(null)} disabled={disabled}>
             <Trash2 className="h-4 w-4 text-muted-foreground" />
@@ -127,7 +127,7 @@ export default function IdVerificationUpload({ value, onChange, disabled, error 
     <div className="space-y-3 rounded-lg border border-border/60 bg-card/40 p-3">
       <div className="space-y-0.5">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Valid ID</p>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Upload or capture the front and back of a government or school ID. JPEG or PNG, up to 10 MB each.
         </p>
       </div>

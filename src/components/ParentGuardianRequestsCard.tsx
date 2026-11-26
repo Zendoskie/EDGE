@@ -310,12 +310,12 @@ export default function ParentGuardianRequestsCard() {
               {rows.map((r) => (
                 <li key={r.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
                   <div className="min-w-0 space-y-1">
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Parent / Guardian</p>
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Parent / Guardian</p>
                     <p className="break-words font-medium text-foreground">{r.parent_name}</p>
                     <p className="break-all text-sm text-muted-foreground">{r.parent_email}</p>
                   </div>
                   <div className="min-w-0 space-y-1">
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Student</p>
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Student</p>
                     <p className="break-words text-sm font-medium text-foreground">{r.student_name}</p>
                     <p className="font-mono text-sm tabular-nums text-muted-foreground">{r.student_id_no}</p>
                   </div>
@@ -376,11 +376,11 @@ export default function ParentGuardianRequestsCard() {
             <div className="space-y-3 py-1">
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Parent</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Parent</p>
                   <p className="break-words font-medium text-foreground">{viewRow.parent_name}</p>
                 </div>
                 <div>
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Student</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Student</p>
                   <p className="break-words text-foreground">{viewRow.student_name} · <span className="font-mono">{viewRow.student_id_no}</span></p>
                 </div>
               </div>

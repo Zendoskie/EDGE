@@ -1,7 +1,11 @@
 import * as XLSX from 'xlsx';
+import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { gradeCellKey } from '@/lib/gradebook';
 import {
+  MAX_IMPORT_BYTES,
+  MAX_IMPORT_SHEETS,
+  applyFrozenPane,
   buildGradebookWorkbook,
   gradebookTemplateFilename,
   parseGradebookWorkbook,
@@ -52,10 +56,15 @@ function gradesSheet(workbook: XLSX.WorkBook): XLSX.WorkSheet {
 }
 
 describe('gradebook Excel template', () => {
-  it('writes a student-facing Grades sheet and a hidden metadata sheet', () => {
+  it('opens on the prefilled Gradebook sheet and keeps instructions plus hidden metadata', () => {
     const workbook = buildGradebookWorkbook(input);
-    expect(workbook.SheetNames).toEqual(['Grades', 'EDGE-Meta']);
-    expect(workbook.Workbook?.Sheets?.[1]?.Hidden).toBe(1);
+    expect(workbook.SheetNames).toEqual(['Grades', 'Instructions', 'EDGE-Meta']);
+    expect(workbook.Workbook?.Sheets?.[2]?.Hidden).toBe(1);
+    expect((workbook.Workbook?.Views?.[0] as { activeTab?: number } | undefined)?.activeTab).toBe(0);
+
+    const instructions = workbook.Sheets.Instructions;
+    expect(instructions.A1?.v).toBe('EDGE gradebook import');
+    expect(instructions.B2?.v).toBe('BSCS-401 — Capstone Project 1');
 
     const sheet = gradesSheet(workbook);
     expect(sheet.A1?.v).toBe('Student ID');
@@ -64,9 +73,23 @@ describe('gradebook Excel template', () => {
     expect(sheet.C2?.v).toBe('quiz');
     expect(sheet.C3?.v).toBe(50);
     expect(sheet.A4?.v).toBe('22-1-70001');
+    expect(sheet.A4?.t).toBe('s');
+    expect(sheet.A4?.z).toBe('@');
     expect(sheet.C4?.v).toBe(45);
     expect(sheet.D4?.v).toBe(88);
     expect(sheet.C5?.v).toBe(40);
+    expect(sheet['!autofilter']?.ref).toBe('A1:D5');
+  });
+
+  it('freezes the header rows and columns in the downloaded workbook', () => {
+    const workbook = buildGradebookWorkbook({ ...input, generatedAt: new Date('2026-11-12T00:00:00Z') });
+    const buffer = workbookBuffer(workbook);
+    const frozen = applyFrozenPane(buffer, 'Grades', 2, 3);
+    const files = unzipSync(frozen);
+    const xml = strFromU8(files['xl/worksheets/sheet1.xml']);
+    expect(xml).toContain('state="frozen"');
+    expect(xml).toContain('xSplit="2"');
+    expect(xml).toContain('ySplit="3"');
   });
 
   it('round-trips without reporting changes when scores are unchanged', () => {
@@ -269,6 +292,31 @@ describe('gradebook Excel import', () => {
     const workbook = buildGradebookWorkbook({ ...input, subjectId: 'sub-2' });
 
     expect(() => parse(workbook)).toThrow(/different subject/i);
+  });
+
+  it('rejects a file above the size limit', () => {
+    const oversized = new Uint8Array(MAX_IMPORT_BYTES + 1);
+    expect(() =>
+      parseGradebookWorkbook(oversized, {
+        activities,
+        students,
+        savedScores: scores,
+        subjectId: 'sub-1',
+      }),
+    ).toThrow(/larger than 10 MB/i);
+  });
+
+  it('rejects a workbook with too many sheets', () => {
+    const workbook = buildGradebookWorkbook(input);
+    for (let index = 0; index < MAX_IMPORT_SHEETS; index++) {
+      XLSX.utils.book_append_sheet(
+        workbook,
+        XLSX.utils.aoa_to_sheet([[`Extra ${index}`]]),
+        `Extra ${index}`,
+      );
+    }
+    expect(workbook.SheetNames.length).toBeGreaterThan(MAX_IMPORT_SHEETS);
+    expect(() => parse(workbook)).toThrow(/more than 10 sheets/i);
   });
 
   it('reports when the file exceeds the row limit', () => {

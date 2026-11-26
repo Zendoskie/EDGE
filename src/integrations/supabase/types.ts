@@ -663,6 +663,146 @@ export type Database = {
           },
         ]
       }
+      grade_import_batches: {
+        Row: {
+          created_at: string
+          file_name: string | null
+          grades_count: number
+          id: string
+          imported_by: string | null
+          max_scores_count: number
+          subject_id: string
+          undone_at: string | null
+          undone_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          file_name?: string | null
+          grades_count?: number
+          id?: string
+          imported_by?: string | null
+          max_scores_count?: number
+          subject_id: string
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          file_name?: string | null
+          grades_count?: number
+          id?: string
+          imported_by?: string | null
+          max_scores_count?: number
+          subject_id?: string
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grade_import_batches_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      grade_import_changes: {
+        Row: {
+          activity_id: string
+          batch_id: string
+          created_at: string
+          had_previous: boolean
+          id: string
+          new_assessment_type: string | null
+          new_score: number
+          previous_assessment_type: string | null
+          previous_score: number | null
+          student_id: string
+        }
+        Insert: {
+          activity_id: string
+          batch_id: string
+          created_at?: string
+          had_previous?: boolean
+          id?: string
+          new_assessment_type?: string | null
+          new_score: number
+          previous_assessment_type?: string | null
+          previous_score?: number | null
+          student_id: string
+        }
+        Update: {
+          activity_id?: string
+          batch_id?: string
+          created_at?: string
+          had_previous?: boolean
+          id?: string
+          new_assessment_type?: string | null
+          new_score?: number
+          previous_assessment_type?: string | null
+          previous_score?: number | null
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grade_import_changes_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "grade_import_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grade_import_changes_activity_id_fkey"
+            columns: ["activity_id"]
+            isOneToOne: false
+            referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      grade_import_max_score_changes: {
+        Row: {
+          activity_id: string
+          batch_id: string
+          created_at: string
+          id: string
+          new_max_score: number
+          previous_max_score: number
+        }
+        Insert: {
+          activity_id: string
+          batch_id: string
+          created_at?: string
+          id?: string
+          new_max_score: number
+          previous_max_score: number
+        }
+        Update: {
+          activity_id?: string
+          batch_id?: string
+          created_at?: string
+          id?: string
+          new_max_score?: number
+          previous_max_score?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grade_import_max_score_changes_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "grade_import_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grade_import_max_score_changes_activity_id_fkey"
+            columns: ["activity_id"]
+            isOneToOne: false
+            referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       generated_reports: {
         Row: {
           created_by: string
@@ -2211,6 +2351,19 @@ export type Database = {
       instructor_owns_subject: {
         Args: { p_subject_id: string }
         Returns: boolean
+      }
+      import_gradebook: {
+        Args: {
+          p_subject_id: string
+          p_file_name: string
+          p_grades: Json
+          p_max_scores?: Json
+        }
+        Returns: Json
+      }
+      undo_grade_import: {
+        Args: { p_batch_id: string }
+        Returns: Json
       }
       log_engagement_intervention: {
         Args: {

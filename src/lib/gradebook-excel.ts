@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { classifyGradeInput, gradeCellKey, type GradeChange } from '@/lib/gradebook';
 
 export type GradebookExcelActivity = {
@@ -43,6 +44,7 @@ export type GradebookImportResult = {
 };
 
 const GRADES_SHEET = 'Grades';
+const INSTRUCTIONS_SHEET = 'Instructions';
 const META_SHEET = 'EDGE-Meta';
 const HEADER_ROW = 1;
 const TYPE_ROW = 2;
@@ -51,7 +53,11 @@ const FIRST_DATA_ROW = 4;
 const STUDENT_ID_COL = 0;
 const STUDENT_NAME_COL = 1;
 const FIRST_ACTIVITY_COL = 2;
+const FROZEN_COLUMNS = 2;
+const FROZEN_ROWS = 3;
 export const MAX_IMPORT_ROWS = 1000;
+export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+export const MAX_IMPORT_SHEETS = 10;
 
 function normalizeText(value: unknown): string {
   return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -94,6 +100,7 @@ export function buildGradebookWorkbook(input: {
   activities: GradebookExcelActivity[];
   students: GradebookExcelStudent[];
   scores: GradebookExcelScores;
+  generatedAt?: Date;
 }): XLSX.WorkBook {
   const header = ['Student ID', 'Student Name', ...input.activities.map((activity) => activity.title)];
   const typeRow = ['# Type', '', ...input.activities.map((activity) => activity.type)];
@@ -116,8 +123,46 @@ export function buildGradebookWorkbook(input: {
     ...input.activities.map(() => ({ wch: 22 })),
   ];
 
+  // Keep Student ID cells as text so Excel does not turn 00123 into 123.
+  for (let rowIndex = 1; rowIndex < rows.length; rowIndex++) {
+    const address = XLSX.utils.encode_cell({ r: rowIndex, c: STUDENT_ID_COL });
+    const cell = worksheet[address];
+    if (cell) {
+      cell.t = 's';
+      cell.z = '@';
+    }
+  }
+
+  const lastRow = Math.max(rows.length - 1, MAX_SCORE_ROW - 1);
+  const lastCol = Math.max(FIRST_ACTIVITY_COL + input.activities.length - 1, STUDENT_NAME_COL);
+  worksheet['!autofilter'] = {
+    ref: XLSX.utils.encode_range({
+      s: { r: HEADER_ROW - 1, c: 0 },
+      e: { r: lastRow, c: lastCol },
+    }),
+  };
+
+  const generatedAt = input.generatedAt ?? new Date();
+  const subjectLabel = [input.subjectCode, input.subjectName].filter((part) => part.trim() !== '').join(' — ');
+
+  const instructions = XLSX.utils.aoa_to_sheet([
+    ['EDGE gradebook import', ''],
+    ['Subject', subjectLabel],
+    ['Generated', generatedAt.toISOString()],
+    ['', ''],
+    ['How to use this file', ''],
+    ['1', 'Edit the Grades sheet only. Do not rename the Student ID or Student Name columns.'],
+    ['2', 'Enter points, not percentages. Blank cells are ignored and never clear existing grades.'],
+    ['3', 'Edit the # Max Score row to change an assessment total.'],
+    ['4', 'Keep Student ID as text so leading zeros are preserved.'],
+    ['5', 'Upload the saved file from the gradebook. Rows with errors are listed before anything is saved.'],
+    ['', ''],
+    ['Note', 'The hidden EDGE-Meta sheet maps each column to an assessment. Keep it in the file.'],
+  ]);
+  instructions['!cols'] = [{ wch: 26 }, { wch: 100 }];
+
   const metaRows: Array<Array<string | number>> = [
-    ['Column Index', 'Activity ID', 'Title', 'Type', 'Max Score', 'Subject ID'],
+    ['Column Index', 'Activity ID', 'Title', 'Type', 'Max Score', 'Subject ID', 'Subject Code', 'Subject Name', 'Generated At'],
     ...input.activities.map((activity, index) => [
       FIRST_ACTIVITY_COL + index,
       activity.id,
@@ -125,15 +170,32 @@ export function buildGradebookWorkbook(input: {
       activity.type,
       activity.maxScore,
       input.subjectId,
+      input.subjectCode,
+      input.subjectName,
+      generatedAt.toISOString(),
     ]),
   ];
   const metaSheet = XLSX.utils.aoa_to_sheet(metaRows);
-  metaSheet['!cols'] = [{ wch: 13 }, { wch: 38 }, { wch: 30 }, { wch: 16 }, { wch: 10 }, { wch: 38 }];
+  metaSheet['!cols'] = [
+    { wch: 13 }, { wch: 38 }, { wch: 30 }, { wch: 16 }, { wch: 10 },
+    { wch: 38 }, { wch: 16 }, { wch: 30 }, { wch: 24 },
+  ];
 
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, GRADES_SHEET);
+  XLSX.utils.book_append_sheet(workbook, instructions, INSTRUCTIONS_SHEET);
   XLSX.utils.book_append_sheet(workbook, metaSheet, META_SHEET);
-  workbook.Workbook = { Sheets: [{ Hidden: 0 }, { Hidden: 1 }] };
+  workbook.Workbook = {
+    Sheets: [{ Hidden: 0 }, { Hidden: 0 }, { Hidden: 1 }],
+    // SheetJS writes activeTab, but its published types only declare RTL.
+    Views: [{ activeTab: 0 } as XLSX.WBView & { activeTab: number }],
+  };
+  workbook.Props = {
+    Title: `EDGE gradebook — ${subjectLabel || input.subjectId}`,
+    Subject: subjectLabel,
+    Author: 'EDGE',
+    CreatedDate: generatedAt,
+  };
 
   return workbook;
 }
@@ -143,12 +205,80 @@ export function workbookToArrayBuffer(workbook: XLSX.WorkBook): ArrayBuffer {
   return data;
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * SheetJS Community Edition does not write frozen panes, so the pane element is
+ * injected into the generated worksheet XML after the workbook is zipped.
+ */
+export function applyFrozenPane(
+  data: ArrayBuffer | Uint8Array,
+  sheetName: string,
+  xSplit: number,
+  ySplit: number,
+): Uint8Array {
+  const files = unzipSync(new Uint8Array(data));
+  const workbookXml = files['xl/workbook.xml'];
+  const relsXml = files['xl/_rels/workbook.xml.rels'];
+  if (!workbookXml || !relsXml) return new Uint8Array(data);
+
+  const workbookText = strFromU8(workbookXml);
+  const relsText = strFromU8(relsXml);
+
+  let relationshipId: string | null = null;
+  for (const match of workbookText.matchAll(/<sheet\b[^>]*>/g)) {
+    const tag = match[0];
+    const name = /\bname="([^"]*)"/.exec(tag)?.[1];
+    const rid = /\br:id="([^"]*)"/.exec(tag)?.[1];
+    if (name === sheetName && rid) {
+      relationshipId = rid;
+      break;
+    }
+  }
+  if (!relationshipId) return new Uint8Array(data);
+
+  let target: string | null = null;
+  for (const match of relsText.matchAll(/<Relationship\b[^>]*>/g)) {
+    const tag = match[0];
+    if (!new RegExp(`\\bId="${escapeRegExp(relationshipId)}"`).test(tag)) continue;
+    target = /\bTarget="([^"]*)"/.exec(tag)?.[1] ?? null;
+    break;
+  }
+  if (!target) return new Uint8Array(data);
+
+  const worksheetPath = `xl/${target.replace(/^\/+/, '').replace(/^xl\//, '')}`;
+  const sheetFile = files[worksheetPath];
+  if (!sheetFile) return new Uint8Array(data);
+
+  const sheetXml = strFromU8(sheetFile);
+  if (/<pane\b/.test(sheetXml)) return new Uint8Array(data);
+
+  const topLeftCell = XLSX.utils.encode_cell({ r: ySplit, c: xSplit });
+  const pane = `<pane xSplit="${xSplit}" ySplit="${ySplit}" topLeftCell="${topLeftCell}" activePane="bottomRight" state="frozen"/>`;
+
+  let nextXml: string;
+  const selfClosing = sheetXml.match(/<sheetView\b[^>]*\/>/);
+  if (selfClosing) {
+    nextXml = sheetXml.replace(selfClosing[0], `${selfClosing[0].slice(0, -2)}>${pane}</sheetView>`);
+  } else {
+    const open = sheetXml.match(/<sheetView\b[^>]*>/);
+    if (!open) return new Uint8Array(data);
+    nextXml = sheetXml.replace(open[0], `${open[0]}${pane}`);
+  }
+
+  files[worksheetPath] = strToU8(nextXml);
+  return zipSync(files);
+}
+
 export function downloadGradebookTemplate(
   input: Parameters<typeof buildGradebookWorkbook>[0],
 ): string {
   const filename = gradebookTemplateFilename(input.subjectCode);
   const buffer = workbookToArrayBuffer(buildGradebookWorkbook(input));
-  const blob = new Blob([buffer], {
+  const withFrozenHeader = applyFrozenPane(buffer, GRADES_SHEET, FROZEN_COLUMNS, FROZEN_ROWS);
+  const blob = new Blob([withFrozenHeader as BlobPart], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
   const url = URL.createObjectURL(blob);
@@ -224,7 +354,19 @@ export function parseGradebookWorkbook(
   },
 ): GradebookImportResult {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-  const workbook = XLSX.read(bytes, { type: 'array' });
+  if (bytes.byteLength > MAX_IMPORT_BYTES) {
+    throw new Error(`This file is larger than ${MAX_IMPORT_BYTES / (1024 * 1024)} MB. Split it into smaller files.`);
+  }
+  const workbook = XLSX.read(bytes, {
+    type: 'array',
+    sheetRows: FIRST_DATA_ROW + MAX_IMPORT_ROWS + 1,
+    cellFormula: false,
+    cellHTML: false,
+    cellStyles: false,
+  });
+  if (workbook.SheetNames.length > MAX_IMPORT_SHEETS) {
+    throw new Error(`This workbook has more than ${MAX_IMPORT_SHEETS} sheets. Remove unused sheets and try again.`);
+  }
   const sheet = workbook.Sheets[GRADES_SHEET] ?? workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('The workbook has no worksheets.');
 

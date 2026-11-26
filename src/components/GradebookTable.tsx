@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Save, Download, Upload } from 'lucide-react';
+import { Save, Download, Upload, History, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatAssessmentTypeLabel } from '@/lib/assessment-types';
 import {
@@ -31,10 +31,13 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { FinalGradeReleasePanel, type ReleasePreview } from '@/components/FinalGradeReleasePanel';
 import { GradeImportDialog } from '@/components/GradeImportDialog';
 import {
-  downloadGradebookTemplate,
-  parseGradebookWorkbook,
-  type GradebookExcelStudent,
-  type GradebookImportResult,
+  applyGradebookImport,
+  listGradebookImports,
+  undoGradebookImport,
+} from '@/lib/gradebook-import';
+import type {
+  GradebookExcelStudent,
+  GradebookImportResult,
 } from '@/lib/gradebook-excel';
 import {
   computeReleaseGrade,
@@ -390,12 +393,21 @@ export function GradebookTable({
     [columns],
   );
 
-  const handleDownloadTemplate = () => {
+  const { data: importHistory = [] } = useQuery({
+    queryKey: ['gradebook-imports', subjectId],
+    queryFn: () => listGradebookImports(subjectId, 5),
+    enabled: Boolean(subjectId),
+  });
+
+  const newestActiveImportId = importHistory.find((batch) => !batch.undoneAt)?.id ?? null;
+
+  const handleDownloadTemplate = async () => {
     try {
       if (excelActivities.length === 0) {
         toast.error('Add an assessment first.');
         return;
       }
+      const { downloadGradebookTemplate } = await import('@/lib/gradebook-excel');
       const filename = downloadGradebookTemplate({
         subjectId,
         subjectCode,
@@ -427,6 +439,13 @@ export function GradebookTable({
       return;
     }
     try {
+      const { MAX_IMPORT_BYTES, parseGradebookWorkbook } = await import('@/lib/gradebook-excel');
+      if (file.size > MAX_IMPORT_BYTES) {
+        toast.error(
+          `This file is larger than ${MAX_IMPORT_BYTES / (1024 * 1024)} MB. Split it into smaller files.`,
+        );
+        return;
+      }
       const parsed = parseGradebookWorkbook(await file.arrayBuffer(), {
         activities: excelActivities,
         students: excelStudents,
@@ -442,38 +461,14 @@ export function GradebookTable({
   };
 
   const importGrades = useMutation({
-    mutationFn: async (result: GradebookImportResult) => {
-      for (const change of result.maxScoreChanges) {
-        const { data, error } = await supabase
-          .from('activities')
-          .update({ max_score: change.to })
-          .eq('id', change.activityId)
-          .eq('subject_id', subjectId)
-          .select('id');
-        if (error) throw error;
-        if (!data || data.length === 0) {
-          throw new Error(`Could not update the total score for ${change.title}.`);
-        }
-      }
-
-      const rows = result.changes.map((change) => ({
-        activity_id: change.activityId,
-        student_id: change.studentId,
-        score: change.score,
-        assessment_type: change.assessmentType,
-        graded_by: userId ?? null,
-        graded_at: new Date().toISOString(),
-      }));
-      const batchSize = 200;
-      for (let start = 0; start < rows.length; start += batchSize) {
-        const { error } = await supabase
-          .from('submissions')
-          .upsert(rows.slice(start, start + batchSize), { onConflict: 'activity_id,student_id' });
-        if (error) throw error;
-      }
-      return { saved: rows.length, maxUpdated: result.maxScoreChanges.length };
-    },
-    onSuccess: async ({ saved, maxUpdated }) => {
+    mutationFn: (result: GradebookImportResult) =>
+      applyGradebookImport({
+        subjectId,
+        fileName: importFileName,
+        changes: result.changes,
+        maxScoreChanges: result.maxScoreChanges,
+      }),
+    onSuccess: async ({ grades, maxScores }) => {
       setImportOpen(false);
       setImportResult(null);
       setImportFileName('');
@@ -481,16 +476,52 @@ export function GradebookTable({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['gradebook-submissions', subjectId] }),
         queryClient.invalidateQueries({ queryKey: ['activities', subjectId] }),
+        queryClient.invalidateQueries({ queryKey: ['gradebook-imports', subjectId] }),
       ]);
       void queryClient.invalidateQueries({ queryKey: subjectReleaseKey(subjectId) });
       const parts: string[] = [];
-      if (saved > 0) parts.push(`${saved} grade${saved === 1 ? '' : 's'} imported`);
-      if (maxUpdated > 0) parts.push(`${maxUpdated} max score${maxUpdated === 1 ? '' : 's'} updated`);
+      if (grades > 0) parts.push(`${grades} grade${grades === 1 ? '' : 's'} imported`);
+      if (maxScores > 0) parts.push(`${maxScores} max score${maxScores === 1 ? '' : 's'} updated`);
+      if (parts.length === 0) parts.push('No changes were needed');
       toast.success(parts.join(' · '));
       const risk = await recalculateSubjectRisk(subjectId);
       if (risk.ok) queryClient.invalidateQueries({ queryKey: ['predictions', subjectId] });
     },
     onError: (error: Error) => toast.error(error.message || 'Could not import grades.'),
+  });
+
+  const undoImport = useMutation({
+    mutationFn: async (batchId: string) => {
+      if (hasUnsavedDrafts) {
+        throw new Error('Save or discard your unsaved grade edits before undoing an import.');
+      }
+      return undoGradebookImport(batchId);
+    },
+    onSuccess: async (result) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['gradebook-submissions', subjectId] }),
+        queryClient.invalidateQueries({ queryKey: ['activities', subjectId] }),
+        queryClient.invalidateQueries({ queryKey: ['gradebook-imports', subjectId] }),
+      ]);
+      void queryClient.invalidateQueries({ queryKey: subjectReleaseKey(subjectId) });
+
+      const parts: string[] = [];
+      if (result.restored > 0) parts.push(`${result.restored} grade${result.restored === 1 ? '' : 's'} restored`);
+      if (result.removed > 0) parts.push(`${result.removed} imported grade${result.removed === 1 ? '' : 's'} removed`);
+      if (result.maxScoresRestored > 0) {
+        parts.push(`${result.maxScoresRestored} max score${result.maxScoresRestored === 1 ? '' : 's'} restored`);
+      }
+      if (parts.length === 0) parts.push('Nothing was changed');
+      toast.success(`Import undone: ${parts.join(' · ')}`);
+
+      if (result.skipped > 0 || result.maxScoresSkipped > 0) {
+        toast.message('Some cells were left unchanged because they were edited after the import.');
+      }
+
+      const risk = await recalculateSubjectRisk(subjectId);
+      if (risk.ok) queryClient.invalidateQueries({ queryKey: ['predictions', subjectId] });
+    },
+    onError: (error: Error) => toast.error(error.message || 'Could not undo that import.'),
   });
 
   if (enrollmentsLoading || submissionsLoading) {
@@ -520,7 +551,7 @@ export function GradebookTable({
           <Button
             size="sm"
             variant="outline"
-            onClick={handleDownloadTemplate}
+            onClick={() => void handleDownloadTemplate()}
             disabled={saveGrades.isPending || importGrades.isPending}
           >
             <Download className="mr-2 h-4 w-4" />
@@ -542,6 +573,59 @@ export function GradebookTable({
             className="hidden"
             onChange={handleGradeFile}
           />
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button size="sm" variant="outline" disabled={importHistory.length === 0}>
+                <History className="mr-2 h-4 w-4" />
+                Import history
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-80 space-y-2 p-3">
+              <p className="text-sm font-medium">Recent imports</p>
+              {importHistory.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No Excel imports yet.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {importHistory.map((batch) => {
+                    const isUndone = Boolean(batch.undoneAt);
+                    const canUndo = batch.id === newestActiveImportId;
+                    return (
+                      <li key={batch.id} className="rounded-md border border-border/70 p-2 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-foreground">{batch.fileName || 'Excel import'}</p>
+                            <p className="text-muted-foreground">{new Date(batch.createdAt).toLocaleString()}</p>
+                            <p className="text-muted-foreground">
+                              {batch.gradesCount} grade{batch.gradesCount === 1 ? '' : 's'} ·{' '}
+                              {batch.maxScoresCount} total{batch.maxScoresCount === 1 ? '' : 's'}
+                              {batch.importedByName ? ` · ${batch.importedByName}` : ''}
+                            </p>
+                          </div>
+                          {isUndone ? (
+                            <Badge variant="outline">Undone</Badge>
+                          ) : canUndo ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 px-2"
+                              onClick={() => undoImport.mutate(batch.id)}
+                              disabled={undoImport.isPending}
+                            >
+                              <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                              Undo
+                            </Button>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Undo restores scores and totals from before the import. Cells edited later are kept.
+              </p>
+            </PopoverContent>
+          </Popover>
           <Button
             size="sm"
             variant="outline"
@@ -566,7 +650,7 @@ export function GradebookTable({
                 <TableHead key={activity.id} className="min-w-[140px] align-bottom">
                   <div className="space-y-1 py-1">
                     <p className="font-medium text-foreground leading-tight">{activity.title}</p>
-                    <p className="text-[11px] font-normal text-muted-foreground">
+                    <p className="text-xs font-normal text-muted-foreground">
                       {formatAssessmentTypeLabel(activity.type)} · / {activity.maxScore}
                     </p>
                   </div>
@@ -580,7 +664,7 @@ export function GradebookTable({
                 <TableCell className="sticky left-0 z-10 bg-card font-medium">
                   <div className="max-w-[180px] truncate">{student.profile?.full_name || '—'}</div>
                   {student.profile?.student_id ? (
-                    <p className="text-[11px] font-normal text-muted-foreground truncate">{student.profile.student_id}</p>
+                    <p className="text-xs font-normal text-muted-foreground truncate">{student.profile.student_id}</p>
                   ) : null}
                   <RequiredGradesIndicator
                     name={student.profile?.full_name || 'Student'}
@@ -616,7 +700,7 @@ export function GradebookTable({
                               : ''
                         }`}
                       />
-                      <p className={`mt-1 text-[10px] ${invalid ? 'text-destructive' : 'text-muted-foreground'}`}>
+                      <p className={`mt-1 text-xs ${invalid ? 'text-destructive' : 'text-muted-foreground'}`}>
                         {invalid
                           ? classified.message
                           : classified.status === 'valid'
@@ -673,7 +757,7 @@ export function GradebookTable({
 function RequiredGradesIndicator({ name, preview }: { name: string; preview: ReleasePreview | undefined }) {
   if (!preview) return null;
   if (preview.complete) {
-    return <p className="mt-1 text-[10px] font-normal text-emerald-700 dark:text-emerald-400">All required grades entered</p>;
+    return <p className="mt-1 text-xs font-normal text-emerald-700 dark:text-emerald-400">All required grades entered</p>;
   }
   const n = preview.missing.length;
   return (
@@ -681,7 +765,7 @@ function RequiredGradesIndicator({ name, preview }: { name: string; preview: Rel
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="mt-1 text-[10px] font-normal text-amber-700 underline-offset-2 hover:underline dark:text-amber-400"
+          className="mt-1 text-xs font-normal text-amber-700 underline-offset-2 hover:underline dark:text-amber-400"
           aria-label={`${name}: ${n} required ${n === 1 ? 'grade' : 'grades'} missing`}
         >
           {n} required missing

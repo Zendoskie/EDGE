@@ -36,7 +36,7 @@ Note adherence to institutional policies on student data privacy, informed use o
 
 ### System interface
 
-Reference that end users encounter the full disclaimer at login, on the dashboard, and on pages displaying predictions and performance insights, consistent with responsible deployment of educational technology.
+Reference that end users encounter the full disclaimer on the landing page and on pages displaying predictions and performance insights, consistent with responsible deployment of educational technology.
 
 ---
 

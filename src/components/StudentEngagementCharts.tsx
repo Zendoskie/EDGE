@@ -78,8 +78,8 @@ export function StudentEngagementCharts({ studentId, subjectIds }: Props) {
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={series} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border/60" />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} width={36} />
+                    <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                    <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} width={36} />
                     <Tooltip
                       formatter={(value: number) => [value, 'Engagement Score']}
                       labelFormatter={(label) => `${periodLabel}: ${label}`}
@@ -122,8 +122,8 @@ export function StudentEngagementCharts({ studentId, subjectIds }: Props) {
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={series} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border/60" />
-                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} width={36} />
+                    <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                    <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} width={36} />
                     <Tooltip
                       formatter={(value: number, name: string) => [value, name]}
                       labelFormatter={(label) => `${periodLabel}: ${label}`}

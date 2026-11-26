@@ -69,11 +69,11 @@ export function ParentEngagementCard({
             </div>
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div className="rounded-lg border p-2">
-                <p className="text-[10px] text-muted-foreground">Check-ins (last {PARENT_ENGAGEMENT_CONFIG.windowDays} days)</p>
+                <p className="text-xs text-muted-foreground">Check-ins (last {PARENT_ENGAGEMENT_CONFIG.windowDays} days)</p>
                 <p className="text-lg font-semibold tabular-nums">{summary?.checkInCount ?? 0}</p>
               </div>
               <div className="rounded-lg border p-2">
-                <p className="text-[10px] text-muted-foreground">Last check-in</p>
+                <p className="text-xs text-muted-foreground">Last check-in</p>
                 <p className="text-xs font-medium leading-snug">{formatLastLogin(summary?.lastCheckInAt)}</p>
               </div>
             </div>

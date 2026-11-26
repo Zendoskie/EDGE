@@ -405,7 +405,7 @@ export function AICoachPopup(props: {
                           className="rounded-md border border-border/60 bg-background/80 p-3 text-sm"
                         >
                           {m.ts != null && (
-                            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground mb-2">
+                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
                               {formatDistanceToNow(m.ts, { addSuffix: true })}
                             </p>
                           )}
@@ -475,7 +475,7 @@ export function AICoachPopup(props: {
                   key={`${idx}-${m.ts ?? ""}-${m.content.slice(0, 12)}`}
                   className={cn("flex flex-col gap-1", m.role === "user" ? "items-end" : "items-start")}
                 >
-                  <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground px-1">
+                  <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground px-1">
                     {m.role === "user" ? "You" : "Assistant"}
                     {m.ts != null ? (
                       <span className="normal-case font-normal text-muted-foreground/70">
