@@ -8,6 +8,7 @@ import {
   type CounselingReferralRow,
 } from '@/hooks/useCounselingReferrals';
 import { StudentEngagementActions } from '@/components/StudentEngagementActions';
+import { CorrectionReviewPanel } from '@/components/CorrectionReviewPanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ReferralStatusBadge } from '@/components/ReferralStatusBadge';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import { RiskBadge } from '@/components/RiskBadge';
 import { formatFeedbackStatus, formatLastLogin } from '@/lib/engagement-format';
-import { isDropoutReferral, normalizeReferralStatus } from '@/lib/referral-utils';
+import { isDropoutReferral, isGuidanceRequestReferral, normalizeReferralStatus } from '@/lib/referral-utils';
 import { KpiCard } from '@/components/shell/KpiCard';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { sendReferralNotification } from '@/lib/referral-notifications';
@@ -278,7 +279,9 @@ export default function GuidanceReferrals() {
     return <Navigate to="/dashboard" replace />;
   }
 
-  const renderReferral = (r: CounselingReferralRow) => (
+  const renderReferral = (r: CounselingReferralRow) => {
+    const isGuidance = isGuidanceRequestReferral(r);
+    return (
     <div key={r.id} className="rounded-lg border border-border/60 p-3 space-y-2 min-w-0">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div className="min-w-0">
@@ -289,10 +292,13 @@ export default function GuidanceReferrals() {
             Student: {r.student?.full_name ?? r.student?.email ?? r.student_id} ({r.student?.student_id ?? 'Student no. unavailable'})
           </p>
           <p className="text-xs text-muted-foreground truncate">
-            Referred by: {r.instructor?.full_name ?? r.instructor?.email ?? '—'}
+            {isGuidance
+              ? 'Requested by: Student (self-requested guidance)'
+              : `Referred by: ${r.instructor?.full_name ?? r.instructor?.email ?? '—'}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
+          {isGuidance ? <Badge variant="secondary">Guidance request</Badge> : null}
           {r.prediction?.risk_level ? <RiskBadge level={r.prediction.risk_level} evidence={r.prediction} /> : null}
           <ReferralStatusBadge status={r.status} />
         </div>
@@ -360,7 +366,8 @@ export default function GuidanceReferrals() {
         </div>
       ) : null}
     </div>
-  );
+    );
+  };
 
   const renderDropout = (r: CounselingReferralRow) => {
     const state = dropoutState(r);
@@ -474,7 +481,9 @@ export default function GuidanceReferrals() {
       </Tabs>
 
       {view === 'interventions' ? (
-        <Card className="bg-card/90 w-full min-w-0">
+        <div className="space-y-3">
+          <CorrectionReviewPanel />
+          <Card className="bg-card/90 w-full min-w-0">
           <CardHeader className="pb-2 pt-4 px-4 space-y-3">
             <CardTitle className="text-base">Interventions</CardTitle>
             <Tabs value={filterTab} onValueChange={(v) => setFilterTab(v as typeof filterTab)}>
@@ -501,6 +510,7 @@ export default function GuidanceReferrals() {
             )}
           </CardContent>
         </Card>
+        </div>
       ) : (
         <Card className="bg-card/90 w-full min-w-0">
           <CardHeader className="pb-2 pt-4 px-4">

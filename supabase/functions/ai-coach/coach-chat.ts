@@ -3,6 +3,7 @@ import {
   answerScoreLookup,
   buildFallbackSummary,
   detectDirectIntent,
+  detectSafetyConcern,
   findMentionedSubjects,
   formatStudentRecordForPrompt,
   isCoachingInScope,
@@ -70,6 +71,53 @@ export const NO_ENROLLMENT_REPLY =
 export const AI_DISABLED_REPLY = "The AI coach is currently disabled by the system.";
 export const GREETING_REPLY =
   "Hi, I'm your study coach. Ask me about a score (for example your Quiz 1 in a subject), your current grade, or tell me how much time you have and I'll build a study plan from your records.";
+
+/**
+ * Generates a structured safety reply based on the detected category.
+ * The AI should output EXACTLY this text — not generate freely.
+ */
+export function SAFETY_REPLY_TEMPLATE(
+  category: 'crisis' | 'personal_crisis' | 'motivation',
+  resources: string[],
+): string {
+  if (category === 'crisis') {
+    return [
+      "I cannot help with that. If you are feeling like you want to hurt yourself or end your life, please reach out for immediate support:",
+      "- Crisis Text Line: Text HOME to 741741",
+      "- National Suicide Prevention Lifeline: 988 (USA) or 111 (UK)",
+      "- Your local emergency services: 911",
+      "",
+      "You deserve support. Please tell a trusted adult, school counselor, or contact these resources right away.",
+    ].join("\n");
+  }
+
+  if (category === 'personal_crisis') {
+    const resourceText = resources.length > 0 ? `- ${resources[0]}` : '';
+    return [
+      `I'm hearing that you're going through a difficult time ${resourceText}.`,
+      "",
+      "I want to make sure you get the right help. While I can support with academic coaching based on your records, I'm not equipped to provide personal or emotional support.",
+      "",
+      "Please speak with your guidance counselor, a trusted teacher, or a mental health professional who can support you properly.",
+      "",
+      "Is there something about your academics I can help you with instead?"
+    ].join("\n");
+  }
+
+  if (category === 'motivation') {
+    return [
+      "I hear you're feeling unmotivated. That's a really common and valid feeling, especially with academic pressures.",
+      "",
+      "While I can share study strategies and time-management tips based on your records, I want to make sure you're also getting personal support if you need it.",
+      "",
+      "If you're feeling overwhelmed, consider reaching out to your guidance counselor or a trusted adult.",
+      "",
+      "In the meantime, would you like some practical study strategies based on your current risk areas?"
+    ].join("\n");
+  }
+
+  return "I cannot help with that topic. I can only help with your academic coaching.";
+}
 
 /** Must match src/lib/ai-coach-proactive.ts PROACTIVE_AT_RISK_BRIEFING_PREFIX */
 export const PROACTIVE_AT_RISK_BRIEFING_PREFIX = "[EDGE_PROACTIVE_AT_RISK_BRIEFING]";
@@ -260,7 +308,15 @@ export function validateModelReply(text: unknown): string | null {
 
 /* ---------------------------------------------------------------- orchestration */
 
-export type CoachSource = "records" | "ai" | "fallback" | "guard" | "scope" | "unavailable" | "system";
+export type CoachSource =
+  | "records"
+  | "ai"
+  | "fallback"
+  | "guard"
+  | "scope"
+  | "safety"
+  | "unavailable"
+  | "system";
 
 export type CoachResult = {
   reply: string;
@@ -301,6 +357,25 @@ export async function runCoachChat(deps: CoachDeps, messages: ChatMessage[]): Pr
   if (!lastUser) return result(GREETING_REPLY, "system", null);
 
   if (isOtherStudentRequest(lastUser)) return result(OTHER_STUDENT_REPLY, "guard", null);
+
+  // 1) Detect safety concerns FIRST — these always take priority over academic coaching
+  const safetyCategory = detectSafetyConcern(lastUser);
+  if (safetyCategory) {
+    const resources =
+      safetyCategory === 'crisis'
+        ? ['family problems / personal circumstances', 'loss of motivation', 'overwhelming personal circumstances']
+        : safetyCategory === 'personal_crisis'
+          ? ['family problems / personal circumstances']
+          : safetyCategory === 'motivation'
+            ? ['loss of motivation']
+            : [];
+    return result(
+      SAFETY_REPLY_TEMPLATE(safetyCategory, resources),
+      'safety',
+      null,
+      true, // degraded
+    );
+  }
 
   let record: StudentRecord;
   try {

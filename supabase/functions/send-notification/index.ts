@@ -44,6 +44,7 @@ import {
 } from "../_shared/notification-channels.ts";
 import {
   emailLinkedParentsAttendanceUpdate,
+  emailLinkedParentsFinalGrade,
   emailLinkedParentsGradesPosted,
 } from "../_shared/parent-linked-email.ts";
 import { sendBrevoEmail, sendBrevoEmailBatch } from "../_shared/brevo-email.ts";
@@ -426,9 +427,23 @@ async function sendFinalGradesReleasedEmail(
         if (logError) throw logError;
       },
     });
-    if (delivery === "failed") failed += 1;
-    else if (delivery === "duplicate") duplicates += 1;
-    else sent += 1;
+    // Add parent notification
+    {
+      const parentOutcome = await emailLinkedParentsFinalGrade(
+        supabase,
+        sendBrevoEmail,
+        {
+          studentUserId: release.studentId,
+          subjectId: subjectId,
+          subjectCode: subject.code ?? null,
+          finalGrade: release.finalGrade,
+          studentName: profile?.full_name,
+        }
+      );
+      sent += parentOutcome.sent;
+      failed += parentOutcome.failed;
+      duplicates += parentOutcome.duplicates;
+    }
   }
 
   return json({

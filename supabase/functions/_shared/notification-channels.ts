@@ -773,8 +773,27 @@ export function parentGradesPostedEmail(input: {
   };
 }
 
-export function parentAttendanceUpdateEmail(input: {
+export function parentFinalGradeReleasedEmail(input: {
   studentName?: string | null;
+  subjectCode?: string | null;
+  finalGrade: number;
+}): { subject: string; html: string; text: string } {
+  const student = escapeHtml(input.studentName?.trim() || "your student");
+  const rawCode = input.subjectCode?.trim() || "a course";
+  const code = escapeHtml(rawCode);
+  const grade = Number.isFinite(input.finalGrade) ? input.finalGrade.toFixed(2) : String(input.finalGrade);
+  return {
+    subject: `EDGE: ${rawCode} — Final grade released for ${student}`,
+    html: `<div style="font-family: Arial, Helvetica, sans-serif; line-height: 1.5; color:#111827;"><p>The final grade for <strong>${student}</strong> in <strong>${code}</strong> has been released: <strong>${escapeHtml(grade)}</strong>.</p><p>Sign in to EDGE to review the gradebook for your linked student.</p><p style="color:#666;font-size:12px;">EDGE — Student Risk Analysis and AI Coaching System</p></div>`,
+    text: [
+      `The final grade for ${input.studentName?.trim() || "your student"} in ${rawCode} has been released: ${grade}.`,
+      "Sign in to EDGE to review the gradebook for your linked student.",
+      "EDGE — Student Risk Analysis and AI Coaching System",
+    ].join("\n\n"),
+  };
+}
+
+export function parentAttendanceUpdateEmail(input: {  studentName?: string | null;
   subjectCode?: string | null;
   date: string;
   status: string;

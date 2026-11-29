@@ -1,4 +1,4 @@
-export type Json =
+﻿export type Json =
   | string
   | number
   | boolean
@@ -10,10 +10,94 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.4"
+    PostgrestVersion: "14.18"
+  }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
   }
   public: {
     Tables: {
+      academic_record_corrections: {
+        Row: {
+          correction_type: string
+          created_at: string
+          current_value: string
+          evidence_notes: string | null
+          id: string
+          proposed_value: string
+          record_reference: string
+          review_notes: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          student_id: string
+          subject_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          correction_type: string
+          created_at?: string
+          current_value: string
+          evidence_notes?: string | null
+          id?: string
+          proposed_value: string
+          record_reference: string
+          review_notes?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          student_id: string
+          subject_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          correction_type?: string
+          created_at?: string
+          current_value?: string
+          evidence_notes?: string | null
+          id?: string
+          proposed_value?: string
+          record_reference?: string
+          review_notes?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          student_id?: string
+          subject_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "academic_record_corrections_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       activities: {
         Row: {
           created_at: string | null
@@ -190,6 +274,7 @@ export type Database = {
           created_at: string
           enrollment_id: string | null
           id: string
+          initiated_by: string
           instructor_id: string
           prediction_id: string | null
           recommendation_message: string | null
@@ -206,6 +291,7 @@ export type Database = {
           created_at?: string
           enrollment_id?: string | null
           id?: string
+          initiated_by?: string
           instructor_id: string
           prediction_id?: string | null
           recommendation_message?: string | null
@@ -222,6 +308,7 @@ export type Database = {
           created_at?: string
           enrollment_id?: string | null
           id?: string
+          initiated_by?: string
           instructor_id?: string
           prediction_id?: string | null
           recommendation_message?: string | null
@@ -611,17 +698,17 @@ export type Database = {
       }
       final_grade_input_versions: {
         Row: {
-          last_txid: unknown | null
+          last_txid: unknown
           subject_id: string
           version: number
         }
         Insert: {
-          last_txid?: unknown | null
+          last_txid?: unknown
           subject_id: string
           version?: number
         }
         Update: {
-          last_txid?: unknown | null
+          last_txid?: unknown
           subject_id?: string
           version?: number
         }
@@ -675,6 +762,50 @@ export type Database = {
             columns: ["subject_id"]
             isOneToOne: false
             referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      generated_reports: {
+        Row: {
+          created_by: string
+          expires_at: string | null
+          file_size: number | null
+          file_url: string | null
+          generated_at: string | null
+          id: string
+          parameters: Json | null
+          status: string | null
+          template_id: string
+        }
+        Insert: {
+          created_by: string
+          expires_at?: string | null
+          file_size?: number | null
+          file_url?: string | null
+          generated_at?: string | null
+          id?: string
+          parameters?: Json | null
+          status?: string | null
+          template_id: string
+        }
+        Update: {
+          created_by?: string
+          expires_at?: string | null
+          file_size?: number | null
+          file_url?: string | null
+          generated_at?: string | null
+          id?: string
+          parameters?: Json | null
+          status?: string | null
+          template_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "generated_reports_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "report_templates"
             referencedColumns: ["id"]
           },
         ]
@@ -762,17 +893,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "grade_import_changes_batch_id_fkey"
-            columns: ["batch_id"]
-            isOneToOne: false
-            referencedRelation: "grade_import_batches"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "grade_import_changes_activity_id_fkey"
             columns: ["activity_id"]
             isOneToOne: false
             referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grade_import_changes_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "grade_import_batches"
             referencedColumns: ["id"]
           },
         ]
@@ -804,61 +935,49 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "grade_import_max_score_changes_batch_id_fkey"
-            columns: ["batch_id"]
-            isOneToOne: false
-            referencedRelation: "grade_import_batches"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "grade_import_max_score_changes_activity_id_fkey"
             columns: ["activity_id"]
             isOneToOne: false
             referencedRelation: "activities"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "grade_import_max_score_changes_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "grade_import_batches"
+            referencedColumns: ["id"]
+          },
         ]
       }
-      generated_reports: {
+      intervention_staff_outcomes: {
         Row: {
-          created_by: string
-          expires_at: string | null
-          file_size: number | null
-          file_url: string | null
-          generated_at: string | null
-          id: string
-          parameters: Json | null
-          status: string | null
-          template_id: string
+          completed_by: string
+          created_at: string
+          intervention_id: string
+          outcome_note: string | null
+          updated_at: string
         }
         Insert: {
-          created_by: string
-          expires_at?: string | null
-          file_size?: number | null
-          file_url?: string | null
-          generated_at?: string | null
-          id?: string
-          parameters?: Json | null
-          status?: string | null
-          template_id: string
+          completed_by: string
+          created_at?: string
+          intervention_id: string
+          outcome_note?: string | null
+          updated_at?: string
         }
         Update: {
-          created_by?: string
-          expires_at?: string | null
-          file_size?: number | null
-          file_url?: string | null
-          generated_at?: string | null
-          id?: string
-          parameters?: Json | null
-          status?: string | null
-          template_id?: string
+          completed_by?: string
+          created_at?: string
+          intervention_id?: string
+          outcome_note?: string | null
+          updated_at?: string
         }
         Relationships: [
           {
-            foreignKeyName: "generated_reports_template_id_fkey"
-            columns: ["template_id"]
-            isOneToOne: false
-            referencedRelation: "report_templates"
+            foreignKeyName: "intervention_staff_outcomes_intervention_id_fkey"
+            columns: ["intervention_id"]
+            isOneToOne: true
+            referencedRelation: "engagement_interventions"
             referencedColumns: ["id"]
           },
         ]
@@ -907,38 +1026,6 @@ export type Database = {
             columns: ["subject_id"]
             isOneToOne: false
             referencedRelation: "subjects"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      intervention_staff_outcomes: {
-        Row: {
-          completed_by: string
-          created_at: string
-          intervention_id: string
-          outcome_note: string | null
-          updated_at: string
-        }
-        Insert: {
-          completed_by: string
-          created_at?: string
-          intervention_id: string
-          outcome_note?: string | null
-          updated_at?: string
-        }
-        Update: {
-          completed_by?: string
-          created_at?: string
-          intervention_id?: string
-          outcome_note?: string | null
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "intervention_staff_outcomes_intervention_id_fkey"
-            columns: ["intervention_id"]
-            isOneToOne: true
-            referencedRelation: "engagement_interventions"
             referencedColumns: ["id"]
           },
         ]
@@ -1184,6 +1271,119 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      parent_notification_preferences: {
+        Row: {
+          created_at: string
+          digest_frequency: string
+          id: string
+          notify_on_attendance_low: boolean
+          notify_on_engagement_drop: boolean
+          notify_on_final_grade_released: boolean
+          notify_on_grade_posted: boolean
+          notify_on_referral_created: boolean
+          notify_on_risk_change: boolean
+          parent_link_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          digest_frequency?: string
+          id?: string
+          notify_on_attendance_low?: boolean
+          notify_on_engagement_drop?: boolean
+          notify_on_final_grade_released?: boolean
+          notify_on_grade_posted?: boolean
+          notify_on_referral_created?: boolean
+          notify_on_risk_change?: boolean
+          parent_link_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          digest_frequency?: string
+          id?: string
+          notify_on_attendance_low?: boolean
+          notify_on_engagement_drop?: boolean
+          notify_on_final_grade_released?: boolean
+          notify_on_grade_posted?: boolean
+          notify_on_referral_created?: boolean
+          notify_on_risk_change?: boolean
+          parent_link_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parent_notification_preferences_parent_link_id_fkey"
+            columns: ["parent_link_id"]
+            isOneToOne: true
+            referencedRelation: "parent_student_links"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      parent_registration_requests: {
+        Row: {
+          completed_at: string | null
+          email: string
+          full_name: string
+          id: string
+          id_back_path: string | null
+          id_front_path: string | null
+          id_verified_at: string | null
+          id_verified_by: string | null
+          parent_user_id: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          student_decided_at: string | null
+          student_decided_by: string | null
+          student_id: string
+          student_name: string | null
+          student_user_id: string
+          submitted_at: string
+        }
+        Insert: {
+          completed_at?: string | null
+          email: string
+          full_name: string
+          id?: string
+          id_back_path?: string | null
+          id_front_path?: string | null
+          id_verified_at?: string | null
+          id_verified_by?: string | null
+          parent_user_id?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          student_decided_at?: string | null
+          student_decided_by?: string | null
+          student_id: string
+          student_name?: string | null
+          student_user_id: string
+          submitted_at?: string
+        }
+        Update: {
+          completed_at?: string | null
+          email?: string
+          full_name?: string
+          id?: string
+          id_back_path?: string | null
+          id_front_path?: string | null
+          id_verified_at?: string | null
+          id_verified_by?: string | null
+          parent_user_id?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          student_decided_at?: string | null
+          student_decided_by?: string | null
+          student_id?: string
+          student_name?: string | null
+          student_user_id?: string
+          submitted_at?: string
+        }
+        Relationships: []
       }
       parent_student_links: {
         Row: {
@@ -1444,6 +1644,44 @@ export type Database = {
         }
         Relationships: []
       }
+      registration_welcome_email_deliveries: {
+        Row: {
+          claimed_at: string
+          dedupe_key: string
+          delivery_status: string
+          parent_registration_request_id: string
+          sent_at: string | null
+          student_id: string
+          updated_at: string
+        }
+        Insert: {
+          claimed_at?: string
+          dedupe_key: string
+          delivery_status: string
+          parent_registration_request_id: string
+          sent_at?: string | null
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          claimed_at?: string
+          dedupe_key?: string
+          delivery_status?: string
+          parent_registration_request_id?: string
+          sent_at?: string | null
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "registration_welcome_email_de_parent_registration_request__fkey"
+            columns: ["parent_registration_request_id"]
+            isOneToOne: false
+            referencedRelation: "parent_registration_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       report_templates: {
         Row: {
           created_at: string | null
@@ -1486,9 +1724,11 @@ export type Database = {
           email: string
           expires_at: string
           id: string
+          parent_request_id: string | null
           request_id: string | null
           role: Database["public"]["Enums"]["app_role"]
           status: string
+          student_request_id: string | null
           token: string
         }
         Insert: {
@@ -1499,9 +1739,11 @@ export type Database = {
           email: string
           expires_at?: string
           id?: string
+          parent_request_id?: string | null
           request_id?: string | null
           role: Database["public"]["Enums"]["app_role"]
           status?: string
+          student_request_id?: string | null
           token?: string
         }
         Update: {
@@ -1512,17 +1754,33 @@ export type Database = {
           email?: string
           expires_at?: string
           id?: string
+          parent_request_id?: string | null
           request_id?: string | null
           role?: Database["public"]["Enums"]["app_role"]
           status?: string
+          student_request_id?: string | null
           token?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "staff_invitations_parent_request_id_fkey"
+            columns: ["parent_request_id"]
+            isOneToOne: false
+            referencedRelation: "parent_registration_requests"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "staff_invitations_request_id_fkey"
             columns: ["request_id"]
             isOneToOne: false
             referencedRelation: "staff_registration_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "staff_invitations_student_request_id_fkey"
+            columns: ["student_request_id"]
+            isOneToOne: false
+            referencedRelation: "student_registration_requests"
             referencedColumns: ["id"]
           },
         ]
@@ -1533,6 +1791,8 @@ export type Database = {
           email: string
           full_name: string
           id: string
+          id_back_path: string | null
+          id_front_path: string | null
           rejection_reason: string | null
           remarks: string | null
           reviewed_at: string | null
@@ -1546,6 +1806,8 @@ export type Database = {
           email: string
           full_name: string
           id?: string
+          id_back_path?: string | null
+          id_front_path?: string | null
           rejection_reason?: string | null
           remarks?: string | null
           reviewed_at?: string | null
@@ -1559,6 +1821,8 @@ export type Database = {
           email?: string
           full_name?: string
           id?: string
+          id_back_path?: string | null
+          id_front_path?: string | null
           rejection_reason?: string | null
           remarks?: string | null
           reviewed_at?: string | null
@@ -1857,6 +2121,54 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      student_registration_requests: {
+        Row: {
+          course: string
+          email: string
+          full_name: string
+          id: string
+          is_irregular: boolean
+          parent_email: string | null
+          rejection_reason: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          student_id: string
+          submitted_at: string
+          year_level: string
+        }
+        Insert: {
+          course: string
+          email: string
+          full_name: string
+          id?: string
+          is_irregular?: boolean
+          parent_email?: string | null
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          student_id: string
+          submitted_at?: string
+          year_level: string
+        }
+        Update: {
+          course?: string
+          email?: string
+          full_name?: string
+          id?: string
+          is_irregular?: boolean
+          parent_email?: string | null
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          student_id?: string
+          submitted_at?: string
+          year_level?: string
+        }
+        Relationships: []
       }
       student_resource_interactions: {
         Row: {
@@ -2221,7 +2533,19 @@ export type Database = {
         Args: { p_target_user_id: string }
         Returns: undefined
       }
+      admin_review_parent_request: {
+        Args: { p_decision: string; p_request_id: string }
+        Returns: string
+      }
       admin_review_staff_request: {
+        Args: {
+          p_rejection_reason?: string
+          p_request_id: string
+          p_status: string
+        }
+        Returns: string
+      }
+      admin_review_student_request: {
         Args: {
           p_rejection_reason?: string
           p_request_id: string
@@ -2233,6 +2557,14 @@ export type Database = {
         Args: { p_status: string; p_target_user_id: string }
         Returns: undefined
       }
+      admin_verify_parent_id: {
+        Args: { p_decision: string; p_request_id: string }
+        Returns: undefined
+      }
+      assert_registered_parent_email: {
+        Args: { p_email: string; p_student_user_id: string }
+        Returns: undefined
+      }
       check_staff_request_status: {
         Args: { p_email: string }
         Returns: {
@@ -2240,16 +2572,14 @@ export type Database = {
           has_pending_request: boolean
         }[]
       }
-      referral_reviewer_names: {
-        Args: { p_ids: string[] }
-        Returns: {
-          referral_id: string
-          reviewer_name: string
-        }[]
-      }
-      complete_staff_invitation: {
-        Args: { p_token: string; p_user_id: string }
-        Returns: undefined
+      commit_final_grade_releases: {
+        Args: {
+          p_expected_version: number
+          p_released_by: string
+          p_rows: Json
+          p_subject_id: string
+        }
+        Returns: Json
       }
       complete_engagement_intervention: {
         Args: {
@@ -2258,6 +2588,27 @@ export type Database = {
           p_outcome_rating: string
         }
         Returns: string
+      }
+      complete_parent_invitation: {
+        Args: {
+          p_id_back_path?: string
+          p_id_front_path?: string
+          p_token: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
+      complete_registration_welcome_email: {
+        Args: { p_dedupe_key: string; p_request_id: string }
+        Returns: boolean
+      }
+      complete_staff_invitation: {
+        Args: { p_token: string; p_user_id: string }
+        Returns: undefined
+      }
+      complete_student_invitation: {
+        Args: { p_token: string; p_user_id: string }
+        Returns: undefined
       }
       create_engagement_alert: {
         Args: {
@@ -2275,19 +2626,30 @@ export type Database = {
         }
         Returns: string
       }
+      create_student_guidance_referral: {
+        Args: { p_message: string; p_subject_id: string }
+        Returns: string
+      }
+      engagement_actor_role_label: {
+        Args: { p_actor_role: string }
+        Returns: string
+      }
+      engagement_outcome_rating_label: {
+        Args: { p_rating: string }
+        Returns: string
+      }
       enroll_self: { Args: { subject_id: string }; Returns: boolean }
       evaluate_engagement_alerts: {
         Args: { p_student_id: string }
         Returns: undefined
       }
-      commit_final_grade_releases: {
-        Args: {
-          p_expected_version: number
-          p_released_by: string
-          p_rows: Json
-          p_subject_id: string
-        }
-        Returns: Json
+      evaluate_engagement_alerts_impl: {
+        Args: { p_student_id: string }
+        Returns: undefined
+      }
+      fail_registration_welcome_email: {
+        Args: { p_dedupe_key: string; p_request_id: string }
+        Returns: boolean
       }
       final_grade_inputs_changed: {
         Args: {
@@ -2298,19 +2660,14 @@ export type Database = {
         }
         Returns: undefined
       }
-      instructor_reply_to_feedback: {
-        Args: { p_feedback_id: string; p_kind: string; p_response: string }
-        Returns: undefined
-      }
-      notify_missing_activity_grades: {
-        Args: { p_activity_id: string }
-        Returns: {
-          email: string
-          notification_body: string
-          student_id: string
-          subject_code: string
-          subject_name: string
-        }[]
+      format_engagement_followup_notice: {
+        Args: {
+          p_actor_id: string
+          p_actor_role: string
+          p_completed?: boolean
+          p_student_id: string
+        }
+        Returns: string
       }
       generate_learning_recommendations: {
         Args: { p_student_id: string; p_subject_id?: string }
@@ -2323,14 +2680,17 @@ export type Database = {
           title: string
         }[]
       }
-      get_student_time_spent: {
-        Args: { p_student_id: string }
+      get_parent_invitation_by_token: {
+        Args: { p_token: string }
         Returns: {
-          month_seconds: number
-          today_seconds: number
-          total_seconds: number
-          week_seconds: number
-          yesterday_seconds: number
+          email: string
+          expires_at: string
+          full_name: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          status: string
+          student_id: string
+          student_name: string
         }[]
       }
       get_staff_invitation_by_token: {
@@ -2345,12 +2705,46 @@ export type Database = {
           status: string
         }[]
       }
+      get_student_invitation_by_token: {
+        Args: { p_token: string }
+        Returns: {
+          course: string
+          email: string
+          expires_at: string
+          full_name: string
+          id: string
+          is_irregular: boolean
+          role: Database["public"]["Enums"]["app_role"]
+          status: string
+          student_id: string
+          year_level: string
+        }[]
+      }
+      get_student_time_spent: {
+        Args: { p_student_id: string }
+        Returns: {
+          month_seconds: number
+          today_seconds: number
+          total_seconds: number
+          week_seconds: number
+          yesterday_seconds: number
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
         Returns: boolean
+      }
+      import_gradebook: {
+        Args: {
+          p_file_name: string
+          p_grades: Json
+          p_max_scores?: Json
+          p_subject_id: string
+        }
+        Returns: Json
       }
       instructor_can_view_student: {
         Args: { p_student_id: string }
@@ -2368,33 +2762,56 @@ export type Database = {
         Args: { p_subject_id: string }
         Returns: boolean
       }
-      import_gradebook: {
-        Args: {
-          p_subject_id: string
-          p_file_name: string
-          p_grades: Json
-          p_max_scores?: Json
-        }
-        Returns: Json
+      instructor_reply_to_feedback: {
+        Args: { p_feedback_id: string; p_kind: string; p_response: string }
+        Returns: undefined
       }
-      undo_grade_import: {
-        Args: { p_batch_id: string }
-        Returns: Json
+      latest_student_predictions: {
+        Args: { p_student_id: string }
+        Returns: {
+          activity_average: number
+          activity_completion_rate: number
+          attendance_rate: number
+          comprehension_rating: number
+          confidence: number
+          created_at: string
+          id: string
+          laboratory_exam_average: number
+          quiz_average: number
+          recommendation: string
+          risk_level: string
+          risk_score: number
+          subject_code: string
+          subject_id: string
+          subject_name: string
+        }[]
       }
-      log_engagement_intervention: {
-        Args: {
-          p_action_type: string
-          p_alert_id?: string
-          p_follow_up_due_at?: string
-          p_metadata?: Json
-          p_note?: string
-          p_notify_student?: boolean
-          p_referral_id?: string
-          p_student_id: string
-          p_subject_id?: string
-        }
-        Returns: string
-      }
+      log_engagement_intervention:
+        | {
+            Args: {
+              p_action_type: string
+              p_alert_id?: string
+              p_metadata?: Json
+              p_note?: string
+              p_notify_student?: boolean
+              p_student_id: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_action_type: string
+              p_alert_id?: string
+              p_follow_up_due_at?: string
+              p_metadata?: Json
+              p_note?: string
+              p_notify_student?: boolean
+              p_referral_id?: string
+              p_student_id: string
+              p_subject_id?: string
+            }
+            Returns: string
+          }
       mark_staff_invitation_accepted: {
         Args: { p_token: string }
         Returns: undefined
@@ -2408,6 +2825,16 @@ export type Database = {
         }
         Returns: undefined
       }
+      notify_missing_activity_grades: {
+        Args: { p_activity_id: string }
+        Returns: {
+          email: string
+          notification_body: string
+          student_id: string
+          subject_code: string
+          subject_name: string
+        }[]
+      }
       parent_has_active_link: {
         Args: { p_student_id: string }
         Returns: boolean
@@ -2416,38 +2843,9 @@ export type Database = {
         Args: { p_student_id_no: string }
         Returns: string
       }
-      latest_student_predictions: {
-        Args: { p_student_id: string }
-        Returns: {
-          activity_average: number | null
-          activity_completion_rate: number | null
-          attendance_rate: number | null
-          comprehension_rating: number | null
-          confidence: number | null
-          created_at: string | null
-          id: string
-          laboratory_exam_average: number | null
-          quiz_average: number | null
-          recommendation: string | null
-          risk_level: string
-          risk_score: number | null
-          subject_code: string | null
-          subject_id: string
-          subject_name: string | null
-        }[]
-      }
-      record_attendance: {
-        Args: {
-          p_date: string
-          p_status: string
-          p_student_id: string
-          p_subject_id: string
-        }
-        Returns: Database["public"]["Tables"]["attendance"]["Row"][]
-      }
-      record_parent_student_view: {
-        Args: { p_page?: string; p_student_user_id: string }
-        Returns: boolean
+      profile_display_name: {
+        Args: { p_fallback?: string; p_user_id: string }
+        Returns: string
       }
       recompute_student_engagement: {
         Args: { p_student_id: string }
@@ -2456,6 +2854,44 @@ export type Database = {
       recompute_student_engagement_internal: {
         Args: { p_student_id: string }
         Returns: undefined
+      }
+      record_attendance: {
+        Args: {
+          p_date: string
+          p_status: string
+          p_student_id: string
+          p_subject_id: string
+        }
+        Returns: {
+          created_at: string | null
+          date: string
+          id: string
+          recorded_by: string | null
+          status: string
+          student_id: string | null
+          subject_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "attendance"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      record_parent_student_view: {
+        Args: { p_page?: string; p_student_user_id: string }
+        Returns: boolean
+      }
+      referral_reviewer_names: {
+        Args: { p_ids: string[] }
+        Returns: {
+          referral_id: string
+          reviewer_name: string
+        }[]
+      }
+      request_student_reinstatement: {
+        Args: { p_enrollment_id: string }
+        Returns: string
       }
       resend_staff_invitation: {
         Args: { p_invitation_id: string }
@@ -2468,12 +2904,42 @@ export type Database = {
           token: string
         }[]
       }
-      scan_engagement_inactivity_alerts: { Args: never; Returns: number }
       scan_due_intervention_followups: { Args: never; Returns: number }
+      scan_engagement_inactivity_alerts: { Args: never; Returns: number }
       start_student_session: { Args: never; Returns: string }
+      student_decide_parent_registration: {
+        Args: { p_decision: string; p_request_id: string }
+        Returns: string
+      }
       student_decide_parent_request: {
         Args: { p_decision: string; p_link_id: string }
         Returns: string
+      }
+      submit_parent_registration_request: {
+        Args: {
+          p_email: string
+          p_full_name: string
+          p_id_back_path?: string
+          p_id_front_path?: string
+          p_student_id: string
+        }
+        Returns: string
+      }
+      submit_student_registration_request: {
+        Args: {
+          p_course: string
+          p_email: string
+          p_full_name: string
+          p_is_irregular: boolean
+          p_parent_email: string
+          p_student_id: string
+          p_year_level: string
+        }
+        Returns: string
+      }
+      sync_learning_recommendations_for_student: {
+        Args: { p_student_id: string }
+        Returns: number
       }
       touch_student_session: {
         Args: { p_mode?: string; p_session_id: string }
@@ -2484,6 +2950,15 @@ export type Database = {
           session_id: string
         }[]
       }
+      try_claim_registration_welcome_email: {
+        Args: {
+          p_dedupe_key: string
+          p_request_id: string
+          p_student_id: string
+        }
+        Returns: string
+      }
+      undo_grade_import: { Args: { p_batch_id: string }; Returns: Json }
       validate_parent_signup: {
         Args: { p_parent_email: string; p_student_id_no: string }
         Returns: undefined
@@ -2515,12 +2990,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2544,11 +3019,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2569,11 +3044,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2594,11 +3069,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2611,11 +3086,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -2625,6 +3100,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       app_role: [

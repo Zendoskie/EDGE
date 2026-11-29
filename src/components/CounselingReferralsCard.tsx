@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ReferralStatusBadge } from "@/components/ReferralStatusBadge";
 import type { CounselingReferralRow } from "@/hooks/useCounselingReferrals";
-import { isDropoutReferral, normalizeReferralStatus } from "@/lib/referral-utils";
+import { isDropoutReferral, isGuidanceRequestReferral, normalizeReferralStatus } from "@/lib/referral-utils";
 import { Badge } from "@/components/ui/badge";
 import { UserCheck } from "lucide-react";
 
@@ -66,6 +66,7 @@ export function CounselingReferralsCard({
           <div className="space-y-3">
             {display.map((r) => {
               const isDropout = isDropoutReferral(r);
+              const isGuidance = isGuidanceRequestReferral(r);
               const subjectLabel = r.subject?.code
                 ? `${r.subject.code}${r.subject.name ? ` — ${r.subject.name}` : ""}`
                 : "Subject";
@@ -93,6 +94,9 @@ export function CounselingReferralsCard({
                         {isDropout ? (
                           <Badge variant="outline" className="text-xs">Dropout</Badge>
                         ) : null}
+                        {isGuidance ? (
+                          <Badge variant="secondary" className="text-xs">Guidance request</Badge>
+                        ) : null}
                       </div>
                       {isDropout ? (
                         <p className="text-xs font-medium text-foreground">{dropoutStatusLabel(r)}</p>
@@ -104,7 +108,7 @@ export function CounselingReferralsCard({
                       ) : null}
                       {showInstructor ? (
                         <p className="text-xs text-muted-foreground truncate">
-                          Referred by: {r.instructor?.full_name ?? r.instructor?.email ?? "—"}
+                          {isGuidance ? "Requested by: You" : `Referred by: ${r.instructor?.full_name ?? r.instructor?.email ?? "—"}`}
                         </p>
                       ) : null}
                       {r.counselor?.full_name ? (

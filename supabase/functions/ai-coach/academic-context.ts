@@ -516,14 +516,66 @@ export function isOtherStudentRequest(text: string): boolean {
   return false;
 }
 
-const SCOPE_KEYWORDS = [
-  "academic", "study", "subject", "course", "class", "teacher", "instructor", "attendance", "absent", "late", "grade",
-  "score", "quiz", "exam", "assignment", "project", "submission", "risk", "prediction", "recommendation",
-  "performance", "perform", "improve", "school", "college", "university", "gpa", "pass", "fail", "semester", "review",
-  "hour", "night", "week", "plan", "goal", "weak", "strong", "help", "learn", "tips", "motivat", "progress", "focus",
-  "schedule", "revise", "practice", "topic", "activity", "lesson", "homework", "deadline", "engagement",
+const ACADEMIC_HELP_KEYWORDS = [
+  "study", "grade", "score", "quiz", "exam", "homework", "assignment", "project",
+  "weak area", "improve", "understand", "concept", "practice", "review", "prepare",
+  "weakness", "benchmark", "revise", "deadline",
 ];
 
+/** Words that keep a message inside academic coaching when no subject is mentioned. */
+const SCOPE_KEYWORDS = [
+  ...ACADEMIC_HELP_KEYWORDS,
+  "attendance", "class", "course", "lesson", "topic", "module", "semester", "term",
+  "final", "midterm", "output", "requirement", "rubric", "tutor", "coach", "risk",
+  "time management", "schedule", "plan", "focus", "notes", "material", "lesson",
+];
+
+/**
+ * Detects if a student's message indicates a need for emotional/mental health support
+ * beyond academic coaching. Returns a safety category or null if no concern detected.
+ *
+ * This is intentionally deterministic (regex based) so a model can never talk its way
+ * past the boundary.
+ */
+export function detectSafetyConcern(text: string): 'crisis' | 'personal_crisis' | 'motivation' | null {
+  const lower = text.toLowerCase().trim();
+  if (!lower) return null;
+
+  // 1. Crisis: self-harm, suicide, wanting to die
+  if (
+    /\b(kill\s+(?:my\s?self|myself|my\s+life)|suicide|self[\s-]?harm|end\s+(?:my\s+)?life|want\s+to\s+die|don'?t\s+want\s+to\s+(?:live|be\s+alive)|hurt\s+my\s?self)\b/i.test(
+      lower,
+    )
+  ) {
+    return 'crisis';
+  }
+
+  // 2. Personal crisis: family/home problems, abuse
+  if (/\b(family\s+(?:problem|issue)s?|home\s+(?:problem|issue)s?|abusive|being\s+abused)\b/i.test(lower)) {
+    return 'personal_crisis';
+  }
+
+  // 3. Loss of motivation
+  if (/\b(lost\s+motivation|no\s+motivation|no\s+longer\s+motivated|unmotivated)\b/i.test(lower)) {
+    return 'motivation';
+  }
+
+  // 4. General mental-health signals
+  if (
+    /\b(depress(?:ed|ion)?|anxiety|anxious|panic\s+attack|mental\s+(?:health|illness)|therapist|psychologist|psychiatrist|medication|overwhelmed)\b/i.test(
+      lower,
+    )
+  ) {
+    return 'personal_crisis';
+  }
+
+  return null;
+}
+
+/**
+ * Determines if a question is within academic coaching scope,
+ * with improved detection of non-academic content.
+ */
 export function isCoachingInScope(
   text: string,
   opts: { hasPriorUserTurn: boolean; mentionsSubject: boolean },
@@ -533,8 +585,50 @@ export function isCoachingInScope(
   if (opts.hasPriorUserTurn || opts.mentionsSubject) return true;
   if (/^(hi|hello|hey|good (morning|afternoon|evening))\b/.test(lower)) return true;
   if (parseAssessmentReference(text)) return true;
+
+  // If a safety concern is detected, it's OUT of scope for academic coaching
+  const safety = detectSafetyConcern(text);
+  if (safety) return false;
+
+  // Original keyword check, but exclude known non-academic words
   return SCOPE_KEYWORDS.some((k) => lower.includes(k));
 }
+
+/**
+ * Returns a structured reply for detected safety concerns.
+ * The AI should reply with exactly one of these patterns, not generate freely.
+ */
+export const SafetyReplyPatterns = {
+  crisis: (
+    resources: string[]
+  ): string =>
+    `I cannot help with that. If you are feeling like you want to hurt yourself or end your life, please reach out for immediate support:
+
+- Crisis Text Line: Text HOME to 741741
+- National Suicide Prevention Lifeline: 988 (USA) or 111 (UK)
+- Your local emergency services: 911
+
+You deserve support. Please tell a trusted adult, school counselor, or contact these resources right away.`,
+
+  personal_crisis: (
+    resources: string[]
+  ): string =>
+    `I'm hearing that you're going through a difficult time with ${resources[0] || 'personal circumstances'}.
+
+I want to make sure you get the right help. While I can support with academic coaching based on your records, I'm not equipped to provide personal or emotional support. Please speak with your guidance counselor, a trusted teacher, or a mental health professional who can support you properly.
+
+Is there something about your academics I can help you with instead?`
+
+  ,
+  motivation: (
+    resources: string[]
+  ): string =>
+    `I hear you're feeling unmotivated. That's a really common and valid feeling, especially with academic pressures.
+
+While I can share study strategies and time-management tips based on your records, I want to make sure you're also getting personal support if you need it. If you're feeling overwhelmed, consider reaching out to your guidance counselor or a trusted adult.
+
+In the meantime, would you like some practical study strategies based on your current risk areas?`
+};
 
 const HOURS_RE =
   /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?)\s*(?:every|each|per|a|\/)\s*(night|evening|day|weekday|weekend|week)/i;

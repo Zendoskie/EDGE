@@ -1,12 +1,21 @@
 export type ReferralStatus = "pending" | "approved" | "rejected";
-export type ReferralType = "academic_risk" | "dropout";
+export type ReferralType = "academic_risk" | "dropout" | "guidance_request";
 
 export function normalizeReferralType(type: unknown): ReferralType {
-  return type === "dropout" ? "dropout" : "academic_risk";
+  if (type === "dropout") return "dropout";
+  if (type === "guidance_request") return "guidance_request";
+  return "academic_risk";
 }
 
 export function isDropoutReferral(row: { referral_type?: unknown } | null | undefined): boolean {
   return normalizeReferralType(row?.referral_type) === "dropout";
+}
+
+/** True for student-initiated voluntary guidance requests (not instructor academic referrals). */
+export function isGuidanceRequestReferral(
+  row: { referral_type?: unknown } | null | undefined,
+): boolean {
+  return normalizeReferralType(row?.referral_type) === "guidance_request";
 }
 
 export function normalizeReferralStatus(status: unknown): ReferralStatus {

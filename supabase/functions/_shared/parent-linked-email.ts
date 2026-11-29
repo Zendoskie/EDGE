@@ -4,6 +4,7 @@ import {
   emailLogKey,
   parentAttendanceUpdateEmail,
   parentAttendanceUpdateLogId,
+  parentFinalGradeReleasedEmail,
   parentGradesPostedEmail,
   parentGradesPostedLogId,
   parentReferralUpdateEmail,
@@ -17,6 +18,10 @@ import {
   mapApprovedLinkedParentsByStudent,
   type LinkedParentRecipient,
 } from "./linked-parent-recipients.ts";
+import {
+  filterParentsByPreference,
+  filterParentsByPreferenceBatch,
+} from "./parent-notification-preferences.ts";
 
 export type ParentEmailCounts = { sent: number; failed: number; duplicates: number };
 
@@ -35,7 +40,12 @@ export async function emailLinkedParentsGradesPosted(
   let duplicates = 0;
   if (lines.length === 0) return { sent, failed, duplicates };
 
-  const parents = await listApprovedLinkedParents(supabase, studentId);
+  const parents = await filterParentsByPreference(
+    supabase,
+    studentId,
+    await listApprovedLinkedParents(supabase, studentId),
+    "notify_on_grade_posted",
+  );
   if (parents.length === 0) return { sent, failed, duplicates };
 
   const { data: studentProfile } = await supabase
@@ -114,7 +124,15 @@ export async function emailLinkedParentsAttendanceUpdate(
   let failed = 0;
   let duplicates = 0;
 
-  const parents = await listApprovedLinkedParents(supabase, input.studentUserId);
+  // "Low attendance" only covers absences; present/late/excused updates stay out of the parent inbox.
+  if (input.status !== "absent") return { sent, failed, duplicates };
+
+  const parents = await filterParentsByPreference(
+    supabase,
+    input.studentUserId,
+    await listApprovedLinkedParents(supabase, input.studentUserId),
+    "notify_on_attendance_low",
+  );
   if (parents.length === 0) return { sent, failed, duplicates };
 
   const { data: studentProfile } = await supabase
@@ -186,9 +204,13 @@ export async function emailLinkedParentsRiskTransitions(
   );
   if (eligible.length === 0) return { sent, failed, duplicates };
 
-  const parentsByStudent = await mapApprovedLinkedParentsByStudent(
+  const parentsByStudent = await filterParentsByPreferenceBatch(
     supabase,
-    eligible.map((row) => row.studentUserId),
+    await mapApprovedLinkedParentsByStudent(
+      supabase,
+      eligible.map((row) => row.studentUserId),
+    ),
+    "notify_on_risk_change",
   );
   if (parentsByStudent.size === 0) return { sent, failed, duplicates };
 
@@ -269,7 +291,12 @@ export async function emailLinkedParentsReferralUpdate(
   let failed = 0;
   let duplicates = 0;
 
-  const parents = await listApprovedLinkedParents(supabase, input.studentUserId);
+  const parents = await filterParentsByPreference(
+    supabase,
+    input.studentUserId,
+    await listApprovedLinkedParents(supabase, input.studentUserId),
+    "notify_on_referral_created",
+  );
   if (parents.length === 0) return { sent, failed, duplicates };
 
   const { data: studentProfile } = await supabase
@@ -318,3 +345,66 @@ export async function emailLinkedParentsReferralUpdate(
   }
   return { sent, failed, duplicates };
 }
+
+/** Notifies linked parents when an instructor releases an official final grade. */
+export async function emailLinkedParentsFinalGrade(
+  supabase: ReturnType<typeof createClient>,
+  sendBrevoEmail: SendBrevo,
+  input: {
+    studentUserId: string;
+    subjectId: string;
+    subjectCode: string | null;
+    finalGrade: number;
+    studentName?: string | null;
+  },
+): Promise<ParentEmailCounts> {
+  let sent = 0;
+  let failed = 0;
+  let duplicates = 0;
+
+  const parents = await filterParentsByPreference(
+    supabase,
+    input.studentUserId,
+    await listApprovedLinkedParents(supabase, input.studentUserId),
+    "notify_on_final_grade_released",
+  );
+  if (parents.length === 0) return { sent, failed, duplicates };
+
+  const emailContent = parentFinalGradeReleasedEmail({
+    studentName: input.studentName ?? null,
+    subjectCode: input.subjectCode,
+    finalGrade: input.finalGrade,
+  });
+
+  for (const parent of parents) {
+    const logKey = emailLogKey(
+      "parent_final_grade_released",
+      `${parent.parentUserId}:${input.subjectId}:${input.studentUserId}:${input.finalGrade}`,
+    );
+    const { data: existing } = await supabase
+      .from("email_notifications")
+      .select("id")
+      .eq("student_id", parent.parentUserId)
+      .eq("risk_level", logKey)
+      .limit(1);
+
+    const delivery = await deliverEmail({
+      alreadyLogged: (existing ?? []).length > 0,
+      send: () => sendBrevoEmail({ to: parent.email, subject: emailContent.subject, html: emailContent.html }),
+      log: async () => {
+        const { error: logError } = await supabase.from("email_notifications").insert({
+          student_id: parent.parentUserId,
+          subject_id: input.subjectId,
+          risk_level: logKey,
+          channel: "email",
+        });
+        if (logError) throw logError;
+      },
+    });
+    if (delivery === "failed") failed += 1;
+    else if (delivery === "duplicate") duplicates += 1;
+    else sent += 1;
+  }
+  return { sent, failed, duplicates };
+}
+

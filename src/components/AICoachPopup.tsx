@@ -25,6 +25,7 @@ import {
   markCoachClosedThisSession,
   markProactiveBriefingDoneThisSession,
 } from "@/lib/ai-coach-proactive";
+import { CrisisResourcesBanner } from "@/components/CrisisResourcesBanner";
 
 type ChatMsg = { role: "user" | "assistant"; content: string; ts?: number };
 type AICoachResponse = {
@@ -133,6 +134,8 @@ export function AICoachPopup(props: {
   const messagesRef = useRef<ChatMsg[]>([]);
   const proactiveStartedRef = useRef(false);
   messagesRef.current = messages;
+  // Safety detection: track if the last assistant message contained a safety concern reply
+  const [safetyConcernDetected, setSafetyConcernDetected] = useState(false);
 
   useEffect(() => {
     const el = typeof window !== "undefined" ? document.getElementById("ai-coach-header-slot") : null;
@@ -164,6 +167,38 @@ export function AICoachPopup(props: {
       /* ignore */
     }
   }, []);
+
+  // Detect safety concern in the most recent assistant message
+  // Uses client-side pattern matching (same logic as the backend detectSafetyConcern)
+  useEffect(() => {
+    if (messages.length === 0) {
+      setSafetyConcernDetected(false);
+      return;
+    }
+    const lastAssistant = messages
+      .filter((m) => m.role === "assistant")
+      .at(-1);
+    if (!lastAssistant) {
+      setSafetyConcernDetected(false);
+      return;
+    }
+    const lower = lastAssistant.content.toLowerCase();
+    // Crisis: contains "I cannot help with that" + crisis resources
+    const isCrisis =
+      lower.includes("i cannot help with that") &&
+      (lower.includes("crisis text line") ||
+        lower.includes("national suicide prevention") ||
+        lower.includes("988") ||
+        lower.includes("911"));
+    // Personal crisis: contains "I'm hearing" + resources
+    const isPersonalCrisis =
+      lower.includes("i'm hearing") &&
+      (lower.includes("family") || lower.includes("personal"));
+    // Motivation: contains "I hear you're feeling unmotivated"
+    const isMotivation =
+      lower.includes("i hear you're feeling unmotivated");
+    setSafetyConcernDetected(isCrisis || isPersonalCrisis || isMotivation);
+  }, [messages]);
 
   useEffect(() => {
     const saved = readStoredMessages(storageKey);
@@ -256,7 +291,7 @@ export function AICoachPopup(props: {
       if (!reply) throw new Error("AI coach returned an empty response");
       return reply;
     },
-    onMutate: (vars: { text: string }) => {
+    onMutate: (vars: { text: string; history: ChatMsg[] }) => {
       setMessages((prev) => [...prev, { role: "user", content: vars.text, ts: Date.now() }]);
     },
     onSuccess: (reply) => {
@@ -375,6 +410,9 @@ export function AICoachPopup(props: {
                   Model: <span className="font-medium text-foreground">{AI_COACH_MODEL_LABEL}</span>
                 </span>
               </DialogDescription>
+              {safetyConcernDetected && (
+                <CrisisResourcesBanner show={true} />
+              )}
             </DialogHeader>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="w-full space-y-2">

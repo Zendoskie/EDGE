@@ -23,6 +23,9 @@ import { toast } from "sonner";
 import { useCounselingReferrals } from '@/hooks/useCounselingReferrals';
 import { CounselingReferralsCard } from '@/components/CounselingReferralsCard';
 import { StudentEngagementCard } from '@/components/StudentEngagementCard';
+import { GuidanceRequestButton } from '@/components/GuidanceRequestButton';
+import { MyCorrectionsList } from '@/components/MyCorrectionsList';
+import { ParentNotificationSettings } from '@/components/ParentNotificationSettings';
 import { formatAssessmentTypeLabel } from '@/lib/assessment-types';
 import { useTrackPageView } from '@/hooks/useActivityTracker';
 import { useStudentEnrolledSubjectIds } from '@/hooks/useStudentEnrolledSubjectIds';
@@ -491,6 +494,15 @@ export default function StudentDashboard() {
             title="Academic interventions"
             description="Track whether your academic interventions are pending, approved, or rejected."
           />
+
+          {/* Student-initiated guidance referral — NEW */}
+          <GuidanceRequestButton />
+
+          {/* Student record correction requests — NEW */}
+          <MyCorrectionsList />
+
+          {/* Parent notification preferences — NEW */}
+          <ParentNotificationSettings />
 
           <Collapsible>
             <Card className="bg-card/90 border-border/70">

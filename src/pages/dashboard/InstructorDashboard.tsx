@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { toast } from 'sonner';
 import { useCounselingReferrals } from '@/hooks/useCounselingReferrals';
 import { CounselingReferralsCard } from '@/components/CounselingReferralsCard';
+import { CorrectionReviewPanel } from '@/components/CorrectionReviewPanel';
 import { normalizeReferralStatus } from '@/lib/referral-utils';
 import { RiskBadge } from '@/components/RiskBadge';
 import { EngagementBadge } from '@/components/EngagementBadge';
@@ -745,6 +746,8 @@ export default function InstructorDashboard() {
           </Card>
         </Collapsible>
       </div>
+
+      <CorrectionReviewPanel />
 
       <Tabs defaultValue="overview" className="w-full min-w-0">
         <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3 gap-1 h-auto sm:h-12 py-1">
