@@ -12,8 +12,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Bell, Loader2 } from 'lucide-react';
+import { Bell, Eye, Loader2, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -21,13 +20,45 @@ import {
   getApprovedParentLink,
   getNotificationPreferences,
   saveNotificationPreferences,
-  type DigestFrequency,
   type NotificationPreferences,
 } from '@/lib/notification-preferences';
 
-type ToggleKey = Exclude<keyof NotificationPreferences, 'digest_frequency'>;
+type VisibilityKey = 'share_grades' | 'share_risk' | 'share_attendance' | 'share_engagement';
+type EmailKey =
+  | 'notify_on_grade_posted'
+  | 'notify_on_risk_change'
+  | 'notify_on_attendance_low'
+  | 'notify_on_referral_created'
+  | 'notify_on_final_grade_released';
 
-const TOGGLES: Array<{ key: ToggleKey; label: string; description: string }> = [
+const VISIBILITY_TOGGLES: Array<{
+  key: VisibilityKey;
+  label: string;
+  description: string;
+}> = [
+  {
+    key: 'share_grades',
+    label: 'Grades and activities',
+    description: 'Scores, activities, and subject averages.',
+  },
+  {
+    key: 'share_risk',
+    label: 'Risk status',
+    description: 'Risk classification and predictions.',
+  },
+  {
+    key: 'share_attendance',
+    label: 'Attendance',
+    description: 'Attendance records and attendance rate.',
+  },
+  {
+    key: 'share_engagement',
+    label: 'Engagement',
+    description: 'Platform engagement score and time spent.',
+  },
+];
+
+const EMAIL_TOGGLES: Array<{ key: EmailKey; label: string; description: string }> = [
   {
     key: 'notify_on_grade_posted',
     label: 'Grade posted',
@@ -41,12 +72,7 @@ const TOGGLES: Array<{ key: ToggleKey; label: string; description: string }> = [
   {
     key: 'notify_on_attendance_low',
     label: 'Low attendance',
-    description: 'When attendance drops below the school threshold.',
-  },
-  {
-    key: 'notify_on_engagement_drop',
-    label: 'Engagement drop',
-    description: 'When your engagement score drops noticeably.',
+    description: 'When you are marked absent.',
   },
   {
     key: 'notify_on_referral_created',
@@ -125,7 +151,7 @@ export function ParentNotificationSettings() {
     );
   }
 
-  const setToggle = (key: ToggleKey, value: boolean) => {
+  const setToggle = (key: VisibilityKey | EmailKey, value: boolean) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -146,7 +172,8 @@ export function ParentNotificationSettings() {
       </CardHeader>
       <CardContent className="px-4 pb-4">
         <p className="text-sm text-muted-foreground">
-          Control which updates your linked parent receives and how often they are batched.
+          Control what your linked parent can see on their dashboard and which email alerts they
+          receive.
         </p>
       </CardContent>
 
@@ -155,46 +182,67 @@ export function ParentNotificationSettings() {
           <DialogHeader>
             <DialogTitle>Parent notification preferences</DialogTitle>
             <DialogDescription>
-              Choose what your parent is notified about. Changes apply to the approved parent link
-              on your account.
+              Choose what your parent can see and which emails they receive. Changes apply to the
+              approved parent link on your account.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4">
-            {TOGGLES.map((t) => (
-              <div key={t.key} className="flex items-start justify-between gap-4">
-                <div className="flex-1">
-                  <Label htmlFor={`notify-${t.key}`} className="font-medium">
-                    {t.label}
-                  </Label>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{t.description}</p>
+          <div className="space-y-6">
+            <section className="space-y-3">
+              <div className="flex items-start gap-2">
+                <Eye className="mt-0.5 h-4 w-4 text-primary" />
+                <div>
+                  <h3 className="text-sm font-semibold">What your parent can view</h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Turning a section off removes it from your parent&apos;s dashboard.
+                  </p>
                 </div>
-                <Switch
-                  id={`notify-${t.key}`}
-                  checked={draft[t.key]}
-                  onCheckedChange={(v) => setToggle(t.key, v)}
-                  disabled={saveMutation.isPending}
-                />
               </div>
-            ))}
+              {VISIBILITY_TOGGLES.map((t) => (
+                <div key={t.key} className="flex items-start justify-between gap-4">
+                  <div className="flex-1">
+                    <Label htmlFor={`share-${t.key}`} className="font-medium">
+                      {t.label}
+                    </Label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{t.description}</p>
+                  </div>
+                  <Switch
+                    id={`share-${t.key}`}
+                    checked={draft[t.key]}
+                    onCheckedChange={(v) => setToggle(t.key, v)}
+                    disabled={saveMutation.isPending}
+                  />
+                </div>
+              ))}
+            </section>
 
-            <div>
-              <Label>Digest frequency</Label>
-              <Select
-                value={draft.digest_frequency}
-                onValueChange={(v) => setDraft((prev) => ({ ...prev, digest_frequency: v as DigestFrequency }))}
-                disabled={saveMutation.isPending}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="immediate">Immediate</SelectItem>
-                  <SelectItem value="daily">Daily digest</SelectItem>
-                  <SelectItem value="weekly">Weekly digest</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <section className="space-y-3 border-t pt-4">
+              <div className="flex items-start gap-2">
+                <Mail className="mt-0.5 h-4 w-4 text-primary" />
+                <div>
+                  <h3 className="text-sm font-semibold">Email notifications</h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    These only control emails. They do not change dashboard access.
+                  </p>
+                </div>
+              </div>
+              {EMAIL_TOGGLES.map((t) => (
+                <div key={t.key} className="flex items-start justify-between gap-4">
+                  <div className="flex-1">
+                    <Label htmlFor={`notify-${t.key}`} className="font-medium">
+                      {t.label}
+                    </Label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{t.description}</p>
+                  </div>
+                  <Switch
+                    id={`notify-${t.key}`}
+                    checked={draft[t.key]}
+                    onCheckedChange={(v) => setToggle(t.key, v)}
+                    disabled={saveMutation.isPending}
+                  />
+                </div>
+              ))}
+            </section>
           </div>
 
           <DialogFooter className="gap-3 pt-4">

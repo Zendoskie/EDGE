@@ -33,6 +33,14 @@ import { formatLastLogin } from '@/lib/engagement-format';
 import { canonicalEngagementLevel } from '@/lib/engagement-utils';
 import { useParentEngagement } from '@/hooks/useParentEngagement';
 import { trackParentStudentView } from '@/lib/parent-view-tracking';
+import { getNotificationPreferences } from '@/lib/notification-preferences';
+import {
+  DEFAULT_PARENT_VISIBILITY,
+  hasAnySharedSection,
+  tabGridClass,
+  visibilityFromPreferences,
+  visibleParentTabs,
+} from '@/lib/parent-visibility';
 
 function EmptyState({ title, body }: { title: string; body: string }) {
   return (
@@ -139,6 +147,19 @@ export default function ParentPerformance() {
   // Only a link approved by both the student and an administrator grants access.
   const approvedLink = links.find((l) => l.status === 'approved') ?? null;
   const studentId = approvedLink?.student_user_id ?? null;
+
+  // The student controls which dashboard sections this parent may see.
+  const {
+    data: parentVisibility = DEFAULT_PARENT_VISIBILITY,
+    isLoading: visibilityLoading,
+    isError: visibilityError,
+    refetch: refetchVisibility,
+  } = useQuery({
+    queryKey: ['parent-notification-preferences', approvedLink?.id],
+    enabled: !!approvedLink?.id,
+    queryFn: () => getNotificationPreferences(approvedLink!.id),
+    select: visibilityFromPreferences,
+  });
 
   const requestAccess = useMutation({
     mutationFn: async (studentIdNo: string) => {
@@ -782,6 +803,28 @@ export default function ParentPerformance() {
     );
   }
 
+  if (visibilityLoading) {
+    return <p className="text-sm text-muted-foreground">Loading sharing settings…</p>;
+  }
+
+  if (visibilityError) {
+    return (
+      <div className="space-y-3 animate-fade-in">
+        <EmptyState
+          title="Could not load sharing settings"
+          body="Academic details stay hidden until the student's sharing settings load. Try again in a moment."
+        />
+        <Button variant="outline" onClick={() => void refetchVisibility()}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  const visibleTabs = visibleParentTabs(parentVisibility);
+  const hasSharedSections = hasAnySharedSection(parentVisibility);
+  const defaultTab = visibleTabs[0]?.value ?? 'predictions';
+
   return (
     <div className="space-y-4 animate-fade-in min-w-0">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -791,36 +834,57 @@ export default function ParentPerformance() {
           hint={`ID: ${studentProfile?.student_id ?? approvedLink.student_id_no}`}
           accent
         />
-        <KpiCard label="Attendance" value={`${attendanceRate.toFixed(1)}%`} hint={`${attendance.length} records`} icon={Calendar} />
-        <KpiCard
-          label="Unweighted avg"
-          value={averageScore != null ? `${averageScore.toFixed(1)}%` : '—'}
-          hint={`Simple mean of ${submissions.length} submissions; not the weighted grade`}
-          icon={FileText}
-        />
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-[13px] font-medium text-muted-foreground">Risk</p>
-            <div className="mt-3">
-              {latestPrediction ? (
-                <RiskBadge
-                  level={latestPrediction.risk_level}
-                  evidence={latestPrediction}
-                  weights={weightsForSubject(latestPrediction.subject_id)}
-                />
-              ) : (
-                <p className="text-sm text-muted-foreground">No predictions yet</p>
-              )}
-            </div>
+        {parentVisibility.attendance && (
+          <KpiCard label="Attendance" value={`${attendanceRate.toFixed(1)}%`} hint={`${attendance.length} records`} icon={Calendar} />
+        )}
+        {parentVisibility.grades && (
+          <KpiCard
+            label="Unweighted avg"
+            value={averageScore != null ? `${averageScore.toFixed(1)}%` : '—'}
+            hint={`Simple mean of ${submissions.length} submissions; not the weighted grade`}
+            icon={FileText}
+          />
+        )}
+        {parentVisibility.risk && (
+          <Card>
+            <CardContent className="p-5">
+              <p className="text-[13px] font-medium text-muted-foreground">Risk</p>
+              <div className="mt-3">
+                {latestPrediction ? (
+                  <RiskBadge
+                    level={latestPrediction.risk_level}
+                    evidence={latestPrediction}
+                    weights={weightsForSubject(latestPrediction.subject_id)}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">No predictions yet</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {!hasSharedSections && (
+        <Card className="bg-card/90">
+          <CardHeader>
+            <CardTitle className="text-base">Academic details are private</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              This student has chosen not to share grades, risk, attendance, or engagement. Ask them
+              to update Parent notifications on their dashboard to share a section.
+            </p>
           </CardContent>
         </Card>
-      </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <PageHeader
           title="Student Performance"
           description="Read-only view for your approved student"
         />
+        {parentVisibility.engagement && (
         <div className="lg:col-span-2">
       {!engagementSummary ? (
         <Card className="bg-card/90 border-border/70">
@@ -868,14 +932,17 @@ export default function ParentPerformance() {
         </Card>
       )}
         </div>
+        )}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <EngagementTimeSpentCard
-          studentId={studentId}
-          title="Student's time spent"
-          description="Measured active time in EDGE. Only time while the student's tab is visible and they are interacting is counted."
-        />
+        {parentVisibility.engagement && (
+          <EngagementTimeSpentCard
+            studentId={studentId}
+            title="Student's time spent"
+            description="Measured active time in EDGE. Only time while the student's tab is visible and they are interacting is counted."
+          />
+        )}
         <ParentEngagementCard
           variant="parent"
           summary={parentEngagement}
@@ -884,13 +951,17 @@ export default function ParentPerformance() {
         />
       </div>
 
-      <Tabs defaultValue="predictions" className="w-full min-w-0">
-        <TabsList className="grid w-full grid-cols-3 h-auto sm:h-10">
-          <TabsTrigger value="predictions" className="text-xs sm:text-sm">Predictions</TabsTrigger>
-          <TabsTrigger value="attendance" className="text-xs sm:text-sm">Attendance</TabsTrigger>
-          <TabsTrigger value="grades" className="text-xs sm:text-sm">Grades</TabsTrigger>
+      {visibleTabs.length > 0 && (
+      <Tabs defaultValue={defaultTab} key={defaultTab} className="w-full min-w-0">
+        <TabsList className={`grid w-full ${tabGridClass(visibleTabs.length)} h-auto sm:h-10`}>
+          {visibleTabs.map((tab) => (
+            <TabsTrigger key={tab.value} value={tab.value} className="text-xs sm:text-sm">
+              {tab.label}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
+        {parentVisibility.risk && (
         <TabsContent value="predictions" className="mt-3">
           <Card className="bg-card/90">
             <CardHeader className="pb-2 pt-4 px-4">
@@ -924,7 +995,9 @@ export default function ParentPerformance() {
             </CardContent>
           </Card>
         </TabsContent>
+        )}
 
+        {parentVisibility.attendance && (
         <TabsContent value="attendance" className="mt-3">
           <Card className="bg-card/90">
             <CardHeader className="pb-2 pt-4 px-4">
@@ -966,7 +1039,9 @@ export default function ParentPerformance() {
             </CardContent>
           </Card>
         </TabsContent>
+        )}
 
+        {parentVisibility.grades && (
         <TabsContent value="grades" className="mt-3 space-y-3">
           <Collapsible>
             <Card className="bg-card/90 border-border/70">
@@ -1054,7 +1129,9 @@ export default function ParentPerformance() {
             </CardContent>
           </Card>
         </TabsContent>
+        )}
       </Tabs>
+      )}
 
       <Collapsible>
         <Card className="bg-card/90 border-border/70">

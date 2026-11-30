@@ -1284,6 +1284,10 @@ export type Database = {
           notify_on_referral_created: boolean
           notify_on_risk_change: boolean
           parent_link_id: string
+          share_attendance: boolean
+          share_engagement: boolean
+          share_grades: boolean
+          share_risk: boolean
           updated_at: string
         }
         Insert: {
@@ -1297,6 +1301,10 @@ export type Database = {
           notify_on_referral_created?: boolean
           notify_on_risk_change?: boolean
           parent_link_id: string
+          share_attendance?: boolean
+          share_engagement?: boolean
+          share_grades?: boolean
+          share_risk?: boolean
           updated_at?: string
         }
         Update: {
@@ -1310,6 +1318,10 @@ export type Database = {
           notify_on_referral_created?: boolean
           notify_on_risk_change?: boolean
           parent_link_id?: string
+          share_attendance?: boolean
+          share_engagement?: boolean
+          share_grades?: boolean
+          share_risk?: boolean
           updated_at?: string
         }
         Relationships: [
