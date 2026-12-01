@@ -24,6 +24,13 @@ type SubjectOption = {
   name: string | null;
 };
 
+type TargetOption = {
+  id: string;
+  label: string;
+  reference: string;
+  currentValue: string;
+};
+
 export function RecordCorrectionDialog({
   open,
   onOpenChange,
@@ -38,6 +45,10 @@ export function RecordCorrectionDialog({
   const [loadingSubjects, setLoadingSubjects] = useState(false);
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [correctionType, setCorrectionType] = useState<CorrectionType>('grade');
+  const [targetOptions, setTargetOptions] = useState<TargetOption[]>([]);
+  const [loadingTargets, setLoadingTargets] = useState(false);
+  const [targetSubmissionId, setTargetSubmissionId] = useState('');
+  const [targetAttendanceId, setTargetAttendanceId] = useState('');
   const [recordReference, setRecordReference] = useState('');
   const [currentValue, setCurrentValue] = useState('');
   const [proposedValue, setProposedValue] = useState('');
@@ -97,30 +108,135 @@ export function RecordCorrectionDialog({
     };
   }, [open, user?.id]);
 
-  const isAttendance = correctionType === 'attendance';
+  const needsLinkedRecord = correctionType !== 'other';
+
+  // Load the student's own records so the reviewer can apply the correction to the
+  // exact row instead of guessing from free text.
+  useEffect(() => {
+    setTargetSubmissionId('');
+    setTargetAttendanceId('');
+    setTargetOptions([]);
+    setRecordReference('');
+    setCurrentValue('');
+    setProposedValue('');
+
+    if (!open || !user?.id || !selectedSubjectId || !needsLinkedRecord) return;
+    let cancelled = false;
+
+    const load = async () => {
+      setLoadingTargets(true);
+      try {
+        if (correctionType === 'attendance') {
+          const { data, error } = await supabase
+            .from('attendance')
+            .select('id, date, status, subject_id')
+            .eq('student_id', user.id)
+            .eq('subject_id', selectedSubjectId)
+            .order('date', { ascending: false })
+            .limit(100);
+          if (error) throw error;
+
+          if (cancelled) return;
+          setTargetOptions(
+            (data ?? []).map((row) => ({
+              id: row.id,
+              label: `${row.date} · ${row.status}`,
+              reference: `Attendance ${row.date}`,
+              currentValue: row.status,
+            })),
+          );
+        } else {
+          const { data, error } = await (supabase as any)
+            .from('submissions')
+            .select('id, score, activity_id, activities!inner(id, title, max_score, subject_id)')
+            .eq('student_id', user.id)
+            .eq('activities.subject_id', selectedSubjectId)
+            .order('submitted_at', { ascending: false })
+            .limit(100);
+          if (error) throw error;
+
+          if (cancelled) return;
+          setTargetOptions(
+            ((data ?? []) as Array<{
+              id: string;
+              score: number | null;
+              activities: { title: string; max_score: number } | null;
+            }>).map((row) => {
+              const max = row.activities?.max_score ?? 100;
+              return {
+                id: row.id,
+                label: `${row.activities?.title ?? 'Assessment'} · ${
+                  row.score == null ? 'ungraded' : `${row.score}/${max}`
+                }`,
+                reference: row.activities?.title ?? 'Assessment',
+                currentValue: row.score == null ? `Ungraded / ${max}` : `${row.score}/${max}`,
+              };
+            }),
+          );
+        }
+      } catch (e) {
+        console.error('Failed to load correction targets:', e);
+        if (!cancelled) toast.error('Could not load your records for this subject');
+      } finally {
+        if (!cancelled) setLoadingTargets(false);
+      }
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, user?.id, selectedSubjectId, correctionType, needsLinkedRecord]);
+
+  const selectTarget = (targetId: string) => {
+    const option = targetOptions.find((t) => t.id === targetId);
+    if (!option) return;
+    setRecordReference(option.reference);
+    setCurrentValue(option.currentValue);
+    if (correctionType === 'attendance') {
+      setTargetAttendanceId(targetId);
+      setTargetSubmissionId('');
+    } else {
+      setTargetSubmissionId(targetId);
+      setTargetAttendanceId('');
+    }
+  };
 
   const canSubmit = useMemo(() => {
-    if (!isAttendance && !selectedSubjectId) return false;
+    if (!selectedSubjectId) return false;
+    if (needsLinkedRecord && !targetSubmissionId && !targetAttendanceId) return false;
     return (
       recordReference.trim().length > 0 &&
       currentValue.trim().length > 0 &&
       proposedValue.trim().length > 0
     );
-  }, [isAttendance, selectedSubjectId, recordReference, currentValue, proposedValue]);
+  }, [
+    selectedSubjectId,
+    needsLinkedRecord,
+    targetSubmissionId,
+    targetAttendanceId,
+    recordReference,
+    currentValue,
+    proposedValue,
+  ]);
 
   const submitMutation = useMutation({
     mutationFn: async () =>
       submitRecordCorrection({
-        subjectId: isAttendance ? undefined : selectedSubjectId,
+        subjectId: selectedSubjectId || undefined,
         correctionType,
         recordReference: recordReference.trim(),
         currentValue: currentValue.trim(),
         proposedValue: proposedValue.trim(),
         evidenceNotes,
+        targetSubmissionId: targetSubmissionId || undefined,
+        targetAttendanceId: targetAttendanceId || undefined,
       }),
     onSuccess: () => {
       toast.success('Correction request submitted. An instructor or counselor will review it.');
       void queryClient.invalidateQueries({ queryKey: ['student-record-corrections', user?.id] });
+      setTargetSubmissionId('');
+      setTargetAttendanceId('');
       setRecordReference('');
       setCurrentValue('');
       setProposedValue('');
@@ -136,7 +252,8 @@ export function RecordCorrectionDialog({
         <DialogHeader>
           <DialogTitle>Request Academic Record Correction</DialogTitle>
           <DialogDescription>
-            Describe which record is wrong and what the accurate value should be.
+            Choose the exact record that is wrong and enter the accurate value. A reviewer
+            applies the change only after approving your request.
           </DialogDescription>
         </DialogHeader>
 
@@ -160,39 +277,63 @@ export function RecordCorrectionDialog({
             </Select>
           </div>
 
-          {isAttendance ? (
-            <p className="text-sm text-muted-foreground">
-              No subject needed - this correction applies to your overall attendance record.
-            </p>
-          ) : (
+          <div>
+            <Label htmlFor="correction-subject">Subject</Label>
+            <Select
+              value={selectedSubjectId}
+              onValueChange={setSelectedSubjectId}
+              disabled={loadingSubjects || submitMutation.isPending || subjectOptions.length === 0}
+            >
+              <SelectTrigger id="correction-subject" className="w-full">
+                <SelectValue
+                  placeholder={loadingSubjects ? 'Loading subjects...' : 'Select a subject'}
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {subjectOptions.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.code}
+                    {s.name ? ` - ${s.name}` : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {!loadingSubjects && subjectOptions.length === 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                You have no active enrollments, so there is no subject to attach this to.
+              </p>
+            )}
+          </div>
+
+          {needsLinkedRecord ? (
             <div>
-              <Label htmlFor="correction-subject">Subject</Label>
+              <Label htmlFor="correction-target">Record to correct</Label>
               <Select
-                value={selectedSubjectId}
-                onValueChange={setSelectedSubjectId}
-                disabled={loadingSubjects || submitMutation.isPending || subjectOptions.length === 0}
+                value={targetAttendanceId || targetSubmissionId}
+                onValueChange={selectTarget}
+                disabled={loadingTargets || submitMutation.isPending || targetOptions.length === 0}
               >
-                <SelectTrigger id="correction-subject" className="w-full">
+                <SelectTrigger id="correction-target" className="w-full">
                   <SelectValue
-                    placeholder={loadingSubjects ? 'Loading subjects...' : 'Select a subject'}
+                    placeholder={loadingTargets ? 'Loading your records...' : 'Select the record'}
                   />
                 </SelectTrigger>
                 <SelectContent>
-                  {subjectOptions.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.code}
-                      {s.name ? ` - ${s.name}` : ''}
+                  {targetOptions.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>
+                      {t.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {!loadingSubjects && subjectOptions.length === 0 && (
+              {!loadingTargets && targetOptions.length === 0 && selectedSubjectId ? (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  You have no active enrollments, so there is no subject to attach this to.
+                  No {correctionType === 'attendance' ? 'attendance' : 'graded'} records were found
+                  for this subject.
                 </p>
-              )}
+              ) : null}
             </div>
-          )}
+          ) : null}
 
           <div>
             <Label htmlFor="correction-reference">Record reference</Label>
@@ -220,7 +361,11 @@ export function RecordCorrectionDialog({
               id="correction-proposed"
               value={proposedValue}
               onChange={(e) => setProposedValue(e.target.value)}
-              placeholder='e.g. "88/100", "Present", "2.0"'
+              placeholder={
+                correctionType === 'attendance'
+                  ? 'present / absent / late / excused'
+                  : 'e.g. "88/100", "88", "2.0"'
+              }
             />
           </div>
 

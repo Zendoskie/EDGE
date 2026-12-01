@@ -41,6 +41,10 @@ export type Database = {
     Tables: {
       academic_record_corrections: {
         Row: {
+          applied_after: Json | null
+          applied_at: string | null
+          applied_before: Json | null
+          applied_by: string | null
           correction_type: string
           created_at: string
           current_value: string
@@ -54,9 +58,15 @@ export type Database = {
           status: string
           student_id: string
           subject_id: string | null
+          target_attendance_id: string | null
+          target_submission_id: string | null
           updated_at: string
         }
         Insert: {
+          applied_after?: Json | null
+          applied_at?: string | null
+          applied_before?: Json | null
+          applied_by?: string | null
           correction_type: string
           created_at?: string
           current_value: string
@@ -70,9 +80,15 @@ export type Database = {
           status?: string
           student_id: string
           subject_id?: string | null
+          target_attendance_id?: string | null
+          target_submission_id?: string | null
           updated_at?: string
         }
         Update: {
+          applied_after?: Json | null
+          applied_at?: string | null
+          applied_before?: Json | null
+          applied_by?: string | null
           correction_type?: string
           created_at?: string
           current_value?: string
@@ -86,6 +102,8 @@ export type Database = {
           status?: string
           student_id?: string
           subject_id?: string | null
+          target_attendance_id?: string | null
+          target_submission_id?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -2847,6 +2865,10 @@ export type Database = {
           subject_name: string
         }[]
       }
+      parent_can_view: {
+        Args: { p_scope: string; p_student_id: string }
+        Returns: boolean
+      }
       parent_has_active_link: {
         Args: { p_student_id: string }
         Returns: boolean
@@ -2890,6 +2912,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      record_ai_coach_safety_event: {
+        Args: { p_category: string; p_message: string }
+        Returns: string
+      }
       record_parent_student_view: {
         Args: { p_page?: string; p_student_user_id: string }
         Returns: boolean
@@ -2916,6 +2942,14 @@ export type Database = {
           token: string
         }[]
       }
+      review_record_correction: {
+        Args: {
+          p_correction_id: string
+          p_review_notes?: string
+          p_status: string
+        }
+        Returns: string
+      }
       scan_due_intervention_followups: { Args: never; Returns: number }
       scan_engagement_inactivity_alerts: { Args: never; Returns: number }
       start_student_session: { Args: never; Returns: string }
@@ -2925,6 +2959,10 @@ export type Database = {
       }
       student_decide_parent_request: {
         Args: { p_decision: string; p_link_id: string }
+        Returns: string
+      }
+      student_revoke_parent_link: {
+        Args: { p_link_id: string }
         Returns: string
       }
       submit_parent_registration_request: {

@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { ParentEmailMatchIndicator } from '@/components/ParentEmailMatchIndicator';
-import { studentDecideParentRegistration, studentDecideParentRequest, type ParentLinkDecision } from '@/lib/parent-link-actions';
+import { studentDecideParentRegistration, studentDecideParentRequest, studentRevokeParentLink, type ParentLinkDecision } from '@/lib/parent-link-actions';
 import { parentEmailsMatch } from '@/lib/parent-email-match';
 import { parentLinkStatusBadgeVariant, parentLinkStatusLabel } from '@/lib/parent-link-status';
 
@@ -149,6 +149,22 @@ export default function ParentAccessRequests() {
     },
   });
 
+  const revokeAccess = useMutation({
+    mutationFn: (linkId: string) => studentRevokeParentLink(linkId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['student-parent-requests', user?.id] });
+      void queryClient.invalidateQueries({ queryKey: ['student-parent-request-history', user?.id] });
+      toast.success('Parent/guardian access revoked.');
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const confirmRevoke = (row: ParentRequestRow) => {
+    if (row.source !== 'link') return;
+    if (!window.confirm(`Revoke ${row.parent_name}'s access to your academic records?`)) return;
+    revokeAccess.mutate(row.id);
+  };
+
   if (role !== 'student') {
     return (
       <Card className="bg-card/90">
@@ -250,6 +266,19 @@ export default function ParentAccessRequests() {
                         <Button size="sm" className="w-full" onClick={() => decideParentRequest.mutate({ linkId: r.id, decision: 'approve', source: r.source })} disabled={decideParentRequest.isPending || !parentEmailsMatch(registeredParentEmail, r.parent_email)}>Approve</Button>
                         <Button size="sm" variant="outline" className="w-full" onClick={() => decideParentRequest.mutate({ linkId: r.id, decision: 'reject', source: r.source })} disabled={decideParentRequest.isPending}>Reject</Button>
                       </div>
+                    ) : r.status === 'approved' && r.source === 'link' ? (
+                      <div className="space-y-1">
+                        <span className="block text-xs text-muted-foreground">Active since {formatDate(r.decided_at)}</span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="w-full"
+                          onClick={() => confirmRevoke(r)}
+                          disabled={revokeAccess.isPending}
+                        >
+                          Revoke access
+                        </Button>
+                      </div>
                     ) : (
                       <span className="text-xs text-muted-foreground">Decided {formatDate(r.decided_at)}</span>
                     )}
@@ -287,6 +316,18 @@ export default function ParentAccessRequests() {
                                 <Button size="sm" onClick={() => decideParentRequest.mutate({ linkId: r.id, decision: 'approve', source: r.source })} disabled={decideParentRequest.isPending || !parentEmailsMatch(registeredParentEmail, r.parent_email)}>Approve</Button>
                                 <Button size="sm" variant="outline" onClick={() => decideParentRequest.mutate({ linkId: r.id, decision: 'reject', source: r.source })} disabled={decideParentRequest.isPending}>Reject</Button>
                               </div>
+                            </div>
+                          ) : r.status === 'approved' && r.source === 'link' ? (
+                            <div className="flex flex-col items-end gap-1">
+                              <span className="text-xs text-muted-foreground">Active since {formatDate(r.decided_at)}</span>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => confirmRevoke(r)}
+                                disabled={revokeAccess.isPending}
+                              >
+                                Revoke access
+                              </Button>
                             </div>
                           ) : (
                             <span className="text-xs text-muted-foreground">Decided {formatDate(r.decided_at)}</span>

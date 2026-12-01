@@ -7,6 +7,7 @@
  * approved           -> administrator verified the ID; the only status that grants data access
  * rejected           -> rejected by the student
  * admin_rejected     -> rejected by an administrator
+ * revoked            -> approved access withdrawn by the student
  */
 export type ParentLinkStatus =
   | "pending"
@@ -14,7 +15,8 @@ export type ParentLinkStatus =
   | "pending_verification"
   | "approved"
   | "rejected"
-  | "admin_rejected";
+  | "admin_rejected"
+  | "revoked";
 
 export function normalizeParentLinkStatus(status: unknown): ParentLinkStatus {
   if (typeof status !== "string") return "pending";
@@ -24,7 +26,8 @@ export function normalizeParentLinkStatus(status: unknown): ParentLinkStatus {
     s === "pending_verification" ||
     s === "approved" ||
     s === "rejected" ||
-    s === "admin_rejected"
+    s === "admin_rejected" ||
+    s === "revoked"
   ) {
     return s;
   }
@@ -45,6 +48,8 @@ export function parentLinkStatusLabel(status: unknown): string {
       return "Rejected by student";
     case "admin_rejected":
       return "Rejected by admin";
+    case "revoked":
+      return "Access revoked";
   }
 }
 
@@ -67,6 +72,7 @@ export function adminApprovalState(status: unknown): ApprovalStepState {
     case "pending_verification":
       return "pending";
     case "approved":
+    case "revoked":
       return "approved";
     case "admin_rejected":
       return "rejected";
@@ -86,7 +92,7 @@ export function approvalStepLabel(state: ApprovalStepState): string {
 export function parentLinkStatusBadgeVariant(status: unknown): "default" | "secondary" | "destructive" | "outline" {
   const s = normalizeParentLinkStatus(status);
   if (s === "approved") return "default";
-  if (s === "rejected" || s === "admin_rejected") return "destructive";
+  if (s === "rejected" || s === "admin_rejected" || s === "revoked") return "destructive";
   if (s === "pending_admin" || s === "pending_verification") return "outline";
   return "secondary";
 }
@@ -118,6 +124,9 @@ export function parentLoginBlockedMessage(
   }
   if (latest === "rejected") {
     return "The student rejected your parent/guardian request. Your account is not active. Contact the school administrator if you believe this is a mistake.";
+  }
+  if (latest === "revoked") {
+    return "The student revoked your access to their academic records. Contact the school administrator if you believe this is a mistake.";
   }
   if (accountStatus === "pending") return "Account pending approval";
   if (accountStatus === "rejected") return "Account not approved";
@@ -168,6 +177,9 @@ export function parentLinkErrorMessage(rawMessage: string | null | undefined): s
   }
   if (msg.includes("request_not_found")) {
     return "This request no longer exists.";
+  }
+  if (msg.includes("link_not_active")) {
+    return "Only an active parent link can be revoked. Refresh to see the latest status.";
   }
   if (msg.includes("forbidden") || msg.includes("parent_role_required")) {
     return "You do not have permission to do that.";

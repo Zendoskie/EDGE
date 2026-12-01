@@ -527,8 +527,31 @@ const SCOPE_KEYWORDS = [
   ...ACADEMIC_HELP_KEYWORDS,
   "attendance", "class", "course", "lesson", "topic", "module", "semester", "term",
   "final", "midterm", "output", "requirement", "rubric", "tutor", "coach", "risk",
-  "time management", "schedule", "plan", "focus", "notes", "material", "lesson",
+  "time management", "schedule", "study plan", "focus", "notes", "material",
 ];
+
+/**
+ * Personal-life subjects that are never academic coaching, even when the same sentence
+ * mentions a class. Safety detection runs first, so a genuine crisis still wins.
+ */
+const STRONG_PERSONAL_LIFE_RE =
+  /\b(family|parents?|mother|father|mom|dad|boyfriend|girlfriend|partner|relationship|breakup|broke\s+up|lonely|depressed|anxious|anxiety|scared|afraid|insomnia|pregnan\w*|abuse\w*|bully\w*|grief|funeral)\b/i;
+
+/** Ordinary tiredness or mood words: out of scope only when nothing academic is present. */
+const MILD_PERSONAL_LIFE_RE =
+  /\b(friends?|alone|sad|tired|exhausted|sleep)\b/i;
+
+const SHORT_FOLLOW_UP_RE =
+  /^(?:why|how|what|which|when|where|who|can\s+you|could\s+you|and|then|so|ok(?:ay)?|please|more|continue|explain|show\s+me|really|is\s+that|does\s+that|what\s+about)\b/i;
+
+function wordCount(text: string): number {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+function containsKeyword(text: string, keyword: string): boolean {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b${escaped}\\b`, "i").test(text);
+}
 
 /**
  * Detects if a student's message indicates a need for emotional/mental health support
@@ -541,28 +564,37 @@ export function detectSafetyConcern(text: string): 'crisis' | 'personal_crisis' 
   const lower = text.toLowerCase().trim();
   if (!lower) return null;
 
-  // 1. Crisis: self-harm, suicide, wanting to die
+  // 1. Crisis: self-harm, suicide, wanting to die. Match inflections ("hurting",
+  // "ending my life") because students rarely use the exact base form.
   if (
-    /\b(kill\s+(?:my\s?self|myself|my\s+life)|suicide|self[\s-]?harm|end\s+(?:my\s+)?life|want\s+to\s+die|don'?t\s+want\s+to\s+(?:live|be\s+alive)|hurt\s+my\s?self)\b/i.test(
+    /\b(?:kill(?:ing)?\s+(?:my\s?self|myself|my\s+life)|suicid(?:e|al)|self[\s-]?harm(?:ing)?|hurt(?:ing)?\s+my\s?self|harm(?:ing)?\s+my\s?self|cut(?:ting)?\s+my\s?self|end(?:ing)?\s+(?:my\s+)?life|want(?:ing)?\s+to\s+die|don'?t\s+want\s+to\s+(?:live|be\s+alive)|better\s+off\s+dead|no\s+reason\s+to\s+live|thoughts?\s+of\s+(?:hurting|killing|ending)|thinking\s+about\s+(?:suicide|killing\s+my\s?self|ending\s+my\s+life)|overdos(?:e|ing)|not\s+want\s+to\s+be\s+here)\b/i.test(
       lower,
     )
   ) {
     return 'crisis';
   }
 
-  // 2. Personal crisis: family/home problems, abuse
-  if (/\b(family\s+(?:problem|issue)s?|home\s+(?:problem|issue)s?|abusive|being\s+abused)\b/i.test(lower)) {
+  // 2. Personal crisis: family/home problems, abuse, bullying, violence
+  if (
+    /\b(?:family\s+(?:problem|issue|fight|conflict)s?|home\s+(?:problem|issue|fight|conflict)s?|parents?\s+(?:are\s+)?(?:fighting|separating|divorcing)|abusive|being\s+abused|abuse|bullied|bullying|threatened|violence|violent|homeless|hungry|hunger)\b/i.test(
+      lower,
+    )
+  ) {
     return 'personal_crisis';
   }
 
-  // 3. Loss of motivation
-  if (/\b(lost\s+motivation|no\s+motivation|no\s+longer\s+motivated|unmotivated)\b/i.test(lower)) {
+  // 3. Loss of motivation or interest
+  if (
+    /\b(?:(?:lost|losing|no|lack\s+of)\s+(?:motivation|interest)|no\s+longer\s+motivated|unmotivated|lost\s+interest|no\s+interest\s+in\s+(?:anything|everything)|can'?t\s+(?:focus|concentrate)|give\s+up|giving\s+up|hopeless|worthless|numb|empty)\b/i.test(
+      lower,
+    )
+  ) {
     return 'motivation';
   }
 
   // 4. General mental-health signals
   if (
-    /\b(depress(?:ed|ion)?|anxiety|anxious|panic\s+attack|mental\s+(?:health|illness)|therapist|psychologist|psychiatrist|medication|overwhelmed)\b/i.test(
+    /\b(depress(?:ed|ion)?|anxiety|anxious|panic\s+attack|mental\s+(?:health|illness)|therapist|psychologist|psychiatrist|medication|overwhelmed|trauma|grief|eating\s+disorder)\b/i.test(
       lower,
     )
   ) {
@@ -582,16 +614,34 @@ export function isCoachingInScope(
 ): boolean {
   const lower = text.toLowerCase();
   if (!lower.trim()) return true;
-  if (opts.hasPriorUserTurn || opts.mentionsSubject) return true;
+
+  // Safety concerns are handled by the safety path before this function runs.
+  if (detectSafetyConcern(text)) return false;
+
+  // A prior academic turn does not make every later personal message academic.
+  if (STRONG_PERSONAL_LIFE_RE.test(lower)) return false;
+
+  const hasAcademicSignal =
+    opts.mentionsSubject ||
+    Boolean(parseAssessmentReference(text)) ||
+    SCOPE_KEYWORDS.some((keyword) => containsKeyword(lower, keyword));
+
+  if (MILD_PERSONAL_LIFE_RE.test(lower) && !hasAcademicSignal) return false;
+  if (hasAcademicSignal) return true;
+
   if (/^(hi|hello|hey|good (morning|afternoon|evening))\b/.test(lower)) return true;
-  if (parseAssessmentReference(text)) return true;
 
-  // If a safety concern is detected, it's OUT of scope for academic coaching
-  const safety = detectSafetyConcern(text);
-  if (safety) return false;
+  // Short clarifications such as "why?" or "can you explain?" are legitimate
+  // follow-ups only when the conversation already has a student turn.
+  if (
+    opts.hasPriorUserTurn &&
+    wordCount(lower) <= 12 &&
+    SHORT_FOLLOW_UP_RE.test(lower.trim())
+  ) {
+    return true;
+  }
 
-  // Original keyword check, but exclude known non-academic words
-  return SCOPE_KEYWORDS.some((k) => lower.includes(k));
+  return false;
 }
 
 /**

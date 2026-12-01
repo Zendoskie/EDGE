@@ -31,6 +31,7 @@ describe("approval step states", () => {
     ["approved", "approved", "approved"],
     ["rejected", "rejected", "not_started"],
     ["admin_rejected", "approved", "rejected"],
+    ["revoked", "approved", "approved"],
   ])("%s -> student %s, admin %s", (status, student, admin) => {
     expect(studentApprovalState(status)).toBe(student);
     expect(adminApprovalState(status)).toBe(admin);
@@ -43,6 +44,7 @@ describe("approval step states", () => {
     expect(parentLinkStatusLabel("approved")).toBe("Active");
     expect(parentLinkStatusLabel("rejected")).toBe("Rejected by student");
     expect(parentLinkStatusLabel("admin_rejected")).toBe("Rejected by admin");
+    expect(parentLinkStatusLabel("revoked")).toBe("Access revoked");
   });
 });
 
@@ -69,6 +71,10 @@ describe("parentLoginBlockedMessage", () => {
 
   it("blocks after an admin rejection", () => {
     expect(parentLoginBlockedMessage("rejected", ["admin_rejected"])).toMatch(/administrator did not approve/i);
+  });
+
+  it("blocks after the student revokes access", () => {
+    expect(parentLoginBlockedMessage("approved", ["revoked"])).toMatch(/revoked your access/i);
   });
 
   it("blocks an approved account that has no approved link", () => {

@@ -62,6 +62,15 @@ export async function adminDecideParentRequest(linkId: string, decision: ParentL
   return String(data ?? "");
 }
 
+/** Student withdraws access from a parent whose link is already approved. */
+export async function studentRevokeParentLink(linkId: string): Promise<string> {
+  const { data, error } = await supabase.rpc("student_revoke_parent_link", {
+    p_link_id: linkId,
+  });
+  if (error) throw new Error(parentLinkErrorMessage(error.message));
+  return String(data ?? "revoked");
+}
+
 /** Admin decision on the parent's submitted ID: verify (activate) or reject. */
 export async function adminVerifyParentId(requestId: string, decision: ParentLinkDecision): Promise<void> {
   const { error } = await (supabase as any).rpc("admin_verify_parent_id", {

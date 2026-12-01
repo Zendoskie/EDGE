@@ -59,14 +59,29 @@ export function ParentEngagementCard({
         ) : (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">
-              <EngagementBadge level={summary?.level ?? 'low'} score={summary?.score} />
-              <span className="text-sm text-muted-foreground">
-                Score{' '}
-                <span className="font-semibold tabular-nums text-foreground">
-                  {summary != null ? Math.round(summary.score * 10) / 10 : '—'}
+              <EngagementBadge
+                level={summary?.level ?? 'low'}
+                score={summary?.gracePeriod ? null : summary?.score}
+              />
+              {summary?.gracePeriod ? (
+                <span className="text-xs font-medium text-muted-foreground">
+                  New account — Active for the first {PARENT_ENGAGEMENT_CONFIG.newAccountGraceDays} days
                 </span>
-              </span>
+              ) : (
+                <span className="text-sm text-muted-foreground">
+                  Score{' '}
+                  <span className="font-semibold tabular-nums text-foreground">
+                    {summary != null ? Math.round(summary.score * 10) / 10 : '—'}
+                  </span>
+                </span>
+              )}
             </div>
+            {summary?.gracePeriod ? (
+              <p className="text-xs text-muted-foreground">
+                Check-ins still count, but the level stays at least Active until the first week has
+                passed. After that, the level follows check-in activity.
+              </p>
+            ) : null}
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div className="rounded-lg border p-2">
                 <p className="text-xs text-muted-foreground">Check-ins (last {PARENT_ENGAGEMENT_CONFIG.windowDays} days)</p>

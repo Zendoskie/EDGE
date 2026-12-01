@@ -15,6 +15,11 @@ export type CorrectionReviewRow = {
   review_notes: string | null;
   reviewed_at: string | null;
   created_at: string | null;
+  target_submission_id: string | null;
+  target_attendance_id: string | null;
+  applied_at: string | null;
+  applied_before: Record<string, unknown> | null;
+  applied_after: Record<string, unknown> | null;
   student?: {
     full_name: string | null;
     email: string | null;
@@ -24,7 +29,7 @@ export type CorrectionReviewRow = {
 };
 
 const CORRECTION_SELECT =
-  'id, student_id, subject_id, correction_type, record_reference, current_value, proposed_value, evidence_notes, status, review_notes, reviewed_at, created_at, subjects(code, name)';
+  'id, student_id, subject_id, correction_type, record_reference, current_value, proposed_value, evidence_notes, status, review_notes, reviewed_at, created_at, target_submission_id, target_attendance_id, applied_at, applied_before, applied_after, subjects(code, name)';
 
 /**
  * Lists correction requests visible to the signed-in reviewer.
@@ -66,7 +71,10 @@ export async function listCorrectionsForReview(): Promise<CorrectionReviewRow[]>
   }));
 }
 
-/** Records a review decision. RLS restricts this to instructors/counselors. */
+/**
+ * Records a review decision through the write-back RPC. Resolving applies the
+ * proposed value to the linked submission/attendance row before the status changes.
+ */
 export async function reviewRecordCorrection({
   correctionId,
   status,
@@ -81,16 +89,27 @@ export async function reviewRecordCorrection({
   } = await supabase.auth.getUser();
   if (!user?.id) throw new Error('Authentication required');
 
-  const { error } = await supabase
-    .from('academic_record_corrections')
-    .update({
-      status,
-      reviewed_by: user.id,
-      reviewed_at: new Date().toISOString(),
-      review_notes: reviewNotes.trim() || null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', correctionId);
+  const { error } = await supabase.rpc('review_record_correction', {
+    p_correction_id: correctionId,
+    p_status: status,
+    p_review_notes: reviewNotes.trim() || undefined,
+  });
 
-  if (error) throw error;
+  if (error) {
+    if (error.message.includes('correction_target_required')) {
+      throw new Error(
+        'This request is not linked to a specific record yet, so it cannot be resolved. Ask the student to resubmit using the record picker.',
+      );
+    }
+    if (error.message.includes('correction_value_invalid')) {
+      throw new Error('The proposed value is not a valid score or attendance status.');
+    }
+    if (error.message.includes('correction_value_out_of_range')) {
+      throw new Error('The proposed score is outside the range allowed for this assessment.');
+    }
+    if (error.message.includes('correction_target_subject_mismatch')) {
+      throw new Error('The linked record does not belong to the subject on this request.');
+    }
+    throw error;
+  }
 }

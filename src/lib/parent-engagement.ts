@@ -12,9 +12,45 @@ export const PARENT_ENGAGEMENT_CONFIG = {
   targetCheckInsPerWeek: 2,
   /** Repeat views inside this many minutes are one check-in (also enforced in SQL). */
   dedupeMinutes: 30,
+  /**
+   * New parent accounts start at Active instead of being scored as Inactive
+   * before they have had a reasonable chance to check in.
+   */
+  newAccountGraceDays: 7,
 } as const;
 
 export type ParentEngagementLevel = 'very_high' | 'high' | 'moderate' | 'low';
+
+const LEVEL_RANK: Record<ParentEngagementLevel, number> = {
+  low: 0,
+  moderate: 1,
+  high: 2,
+  very_high: 3,
+};
+
+/** Age of the parent account in days, or null when the timestamp is unusable. */
+export function parentAccountAgeDays(
+  accountCreatedAt: string | null | undefined,
+  now: Date = new Date(),
+): number | null {
+  if (!accountCreatedAt) return null;
+  const createdAt = Date.parse(accountCreatedAt);
+  if (!Number.isFinite(createdAt)) return null;
+  return (now.getTime() - createdAt) / (24 * 60 * 60 * 1000);
+}
+
+/**
+ * True while a parent account is still inside its first week. A missing or
+ * invalid creation timestamp never grants the grace period.
+ */
+export function isParentAccountInGracePeriod(
+  accountCreatedAt: string | null | undefined,
+  now: Date = new Date(),
+  graceDays: number = PARENT_ENGAGEMENT_CONFIG.newAccountGraceDays,
+): boolean {
+  const ageDays = parentAccountAgeDays(accountCreatedAt, now);
+  return ageDays != null && ageDays < graceDays;
+}
 
 /** 0-100 score: average check-ins per week over the rolling window. */
 export function computeParentEngagementScore(
@@ -79,21 +115,33 @@ export type ParentEngagementSummary = {
   lastCheckInAt: string | null;
   windowDays: number;
   targetCheckInsPerWeek: number;
+  /** True when the level was raised to Active because the account is new. */
+  gracePeriod: boolean;
+};
+
+export type ParentEngagementContext = {
+  /** Parent profile creation timestamp (`profiles.created_at`). */
+  accountCreatedAt?: string | null;
 };
 
 export function summarizeParentEngagement(
   timestamps: Array<string | null | undefined>,
   now: Date = new Date(),
+  context: ParentEngagementContext = {},
 ): ParentEngagementSummary {
   const checkInCount = countCheckInsInWindow(timestamps, now);
   const score = computeParentEngagementScore(checkInCount);
+  const scoreLevel = classifyParentEngagementScore(score);
+  const inGracePeriod = isParentAccountInGracePeriod(context.accountCreatedAt, now);
+  const floorApplied = inGracePeriod && LEVEL_RANK[scoreLevel] < LEVEL_RANK.high;
   return {
     checkInCount,
     score,
-    level: classifyParentEngagementScore(score),
+    level: floorApplied ? 'high' : scoreLevel,
     lastCheckInAt: latestCheckIn(timestamps),
     windowDays: PARENT_ENGAGEMENT_CONFIG.windowDays,
     targetCheckInsPerWeek: PARENT_ENGAGEMENT_CONFIG.targetCheckInsPerWeek,
+    gracePeriod: floorApplied,
   };
 }
 
@@ -102,6 +150,8 @@ export type ParentCheckInRow = {
   viewed_at: string;
 };
 
+export type ParentAccountCreatedAtMap = ReadonlyMap<string, string | null | undefined>;
+
 /**
  * Instructor view: every linked parent has their own score. Report the most
  * active parent so one engaged guardian is not diluted by an inactive one.
@@ -109,6 +159,7 @@ export type ParentCheckInRow = {
 export function summarizeParentEngagementByParent(
   rows: ParentCheckInRow[],
   now: Date = new Date(),
+  accountCreatedAtByParent?: ParentAccountCreatedAtMap,
 ): { parentCount: number; best: ParentEngagementSummary } {
   const byParent = new Map<string, Array<string | null | undefined>>();
   for (const row of rows) {
@@ -119,8 +170,10 @@ export function summarizeParentEngagementByParent(
   }
 
   let best: ParentEngagementSummary = summarizeParentEngagement([], now);
-  for (const timestamps of byParent.values()) {
-    const summary = summarizeParentEngagement(timestamps, now);
+  for (const [parentUserId, timestamps] of byParent.entries()) {
+    const summary = summarizeParentEngagement(timestamps, now, {
+      accountCreatedAt: accountCreatedAtByParent?.get(parentUserId) ?? null,
+    });
     if (
       summary.score > best.score ||
       (summary.score === best.score && summary.checkInCount > best.checkInCount)

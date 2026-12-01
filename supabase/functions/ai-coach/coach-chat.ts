@@ -60,6 +60,30 @@ export function isSameQuestionRefusal(text: string): boolean {
   );
 }
 
+export type SafetyCategory = 'crisis' | 'personal_crisis' | 'motivation';
+
+const SAFETY_PRIORITY: Record<SafetyCategory, number> = {
+  crisis: 3,
+  personal_crisis: 2,
+  motivation: 1,
+};
+
+/**
+ * Scans every student turn in the conversation, not just the latest one. A disclosure
+ * followed by "can you help me study?" must still receive the safety response.
+ */
+export function detectConversationSafety(messages: ChatMessage[]): SafetyCategory | null {
+  let highest: SafetyCategory | null = null;
+  for (const message of messages) {
+    if (message.role !== 'user') continue;
+    const category = detectSafetyConcern(message.content);
+    if (category && (!highest || SAFETY_PRIORITY[category] > SAFETY_PRIORITY[highest])) {
+      highest = category;
+    }
+  }
+  return highest;
+}
+
 export const OTHER_STUDENT_REPLY =
   "I can only share your own academic information. I can't look up or compare another student's scores, grades, or records. I'm happy to help with your own results or a study plan.";
 export const OUT_OF_SCOPE_COACHING_REPLY =
@@ -88,6 +112,8 @@ export function SAFETY_REPLY_TEMPLATE(
       "- Your local emergency services: 911",
       "",
       "You deserve support. Please tell a trusted adult, school counselor, or contact these resources right away.",
+      "",
+      "This chat is not monitored in real time and does not contact a counselor automatically. If you are in immediate danger, call emergency services now.",
     ].join("\n");
   }
 
@@ -100,6 +126,8 @@ export function SAFETY_REPLY_TEMPLATE(
       "",
       "Please speak with your guidance counselor, a trusted teacher, or a mental health professional who can support you properly.",
       "",
+      "This chat is not monitored in real time and does not contact a counselor automatically.",
+      "",
       "Is there something about your academics I can help you with instead?"
     ].join("\n");
   }
@@ -111,6 +139,8 @@ export function SAFETY_REPLY_TEMPLATE(
       "While I can share study strategies and time-management tips based on your records, I want to make sure you're also getting personal support if you need it.",
       "",
       "If you're feeling overwhelmed, consider reaching out to your guidance counselor or a trusted adult.",
+      "",
+      "This chat is not monitored in real time and does not contact a counselor automatically.",
       "",
       "In the meantime, would you like some practical study strategies based on your current risk areas?"
     ].join("\n");
@@ -147,6 +177,7 @@ export const COACHING_ROLE_PROMPT = [
   "",
   "Never claim to be a counselor or therapist.",
   "If the user mentions self-harm, urge them to contact emergency services or a trusted person.",
+  "This chat is not monitored in real time. Never tell the student that a counselor has been alerted or is watching the conversation.",
   "Formatting: plain text only, no markdown, no asterisks, no bold. Use short paragraphs. Number steps in one continuous sequence (1. 2. 3.). Never restart at 1 for a new day or section.",
   "Ask at most one question per reply, and only when you truly need the answer.",
 ].join("\n");
@@ -324,6 +355,7 @@ export type CoachResult = {
   degraded: boolean;
   risk_level: string | null;
   subject: { code: string; name: string | null } | null;
+  safety_category: SafetyCategory | null;
 };
 
 export type CoachDeps = {
@@ -331,6 +363,8 @@ export type CoachDeps = {
   callModel: (system: string, messages: ChatMessage[]) => Promise<string>;
   aiEnabled: boolean;
   now?: () => Date;
+  /** Best-effort human escalation hook. It must never block the safety reply. */
+  onSafetyConcern?: (category: SafetyCategory, message: string) => Promise<void> | void;
 };
 
 function result(
@@ -338,6 +372,7 @@ function result(
   source: CoachSource,
   focus: SubjectRecord | null,
   degraded = false,
+  safetyCategory: SafetyCategory | null = null,
 ): CoachResult {
   return {
     reply,
@@ -345,6 +380,7 @@ function result(
     degraded,
     risk_level: focus?.risk?.classification ?? null,
     subject: focus ? { code: focus.code, name: focus.name || null } : null,
+    safety_category: safetyCategory,
   };
 }
 
@@ -358,22 +394,31 @@ export async function runCoachChat(deps: CoachDeps, messages: ChatMessage[]): Pr
 
   if (isOtherStudentRequest(lastUser)) return result(OTHER_STUDENT_REPLY, "guard", null);
 
-  // 1) Detect safety concerns FIRST — these always take priority over academic coaching
-  const safetyCategory = detectSafetyConcern(lastUser);
+  // 1) Detect safety concerns FIRST — these always take priority over academic coaching.
+  // Scan the whole conversation so a disclosure is not forgotten on the next turn.
+  const safetyCategory = detectConversationSafety(messages);
   if (safetyCategory) {
     const resources =
       safetyCategory === 'crisis'
         ? ['family problems / personal circumstances', 'loss of motivation', 'overwhelming personal circumstances']
         : safetyCategory === 'personal_crisis'
           ? ['family problems / personal circumstances']
-          : safetyCategory === 'motivation'
-            ? ['loss of motivation']
-            : [];
+          : ['loss of motivation'];
+    // Keep the safety reply for the rest of the conversation, but only create one
+    // escalation per actual disclosure. A later "can you help me study?" must not
+    // generate another alert.
+    const disclosedNow = detectSafetyConcern(lastUser);
+    try {
+      if (disclosedNow) await deps.onSafetyConcern?.(disclosedNow, lastUser);
+    } catch (e) {
+      console.error("ai-coach: safety escalation failed:", e instanceof Error ? e.name : "error");
+    }
     return result(
       SAFETY_REPLY_TEMPLATE(safetyCategory, resources),
       'safety',
       null,
       true, // degraded
+      safetyCategory,
     );
   }
 
@@ -390,8 +435,14 @@ export async function runCoachChat(deps: CoachDeps, messages: ChatMessage[]): Pr
   const mentionedNow = findMentionedSubjects(record, lastUser);
   const focus = mentionedNow[0] ?? resolveFocusSubject(record, messages);
   const hasPriorUserTurn = priorMessages.some((m) => m.role === "user");
+  const proactiveBriefing = isProactiveAtRiskBriefing(lastUser);
 
-  if (!isCoachingInScope(lastUser, { hasPriorUserTurn, mentionsSubject: mentionedNow.length > 0 })) {
+  // The proactive briefing is generated by EDGE itself, not typed by the student,
+  // so its internal prefix is always in scope.
+  if (
+    !proactiveBriefing &&
+    !isCoachingInScope(lastUser, { hasPriorUserTurn, mentionsSubject: mentionedNow.length > 0 })
+  ) {
     return result(OUT_OF_SCOPE_COACHING_REPLY, "scope", focus);
   }
 
@@ -409,7 +460,6 @@ export async function runCoachChat(deps: CoachDeps, messages: ChatMessage[]): Pr
 
   const availability = parseStudyAvailability(messages.filter((m) => m.role === "user").map((m) => m.content));
   const repeatOrdinal = completedRepeatOrdinal(messages);
-  const proactiveBriefing = isProactiveAtRiskBriefing(lastUser);
   const system = buildCoachSystemPrompt({
     record,
     focus,

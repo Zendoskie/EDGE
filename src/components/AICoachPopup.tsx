@@ -32,6 +32,7 @@ type AICoachResponse = {
   reply?: string;
   risk_level?: string;
   subject?: { code?: string | null; name?: string | null } | null;
+  safety_category?: 'crisis' | 'personal_crisis' | 'motivation' | null;
   error?: string;
 };
 
@@ -289,12 +290,13 @@ export function AICoachPopup(props: {
       if (data?.error) throw new Error(data.error);
       const reply = typeof data?.reply === "string" ? data.reply.trim() : "";
       if (!reply) throw new Error("AI coach returned an empty response");
-      return reply;
+      return { reply, safetyCategory: data?.safety_category ?? null };
     },
     onMutate: (vars: { text: string; history: ChatMsg[] }) => {
       setMessages((prev) => [...prev, { role: "user", content: vars.text, ts: Date.now() }]);
     },
-    onSuccess: (reply) => {
+    onSuccess: ({ reply, safetyCategory }) => {
+      if (safetyCategory) setSafetyConcernDetected(true);
       setMessages((prev) => [...prev, { role: "assistant", content: reply, ts: Date.now() }]);
     },
     onError: (error: Error) => {
@@ -339,6 +341,7 @@ export function AICoachPopup(props: {
 
   const resetChat = () => {
     proactiveStartedRef.current = false;
+    setSafetyConcernDetected(false);
     if (props.userId) clearProactiveBriefingDoneThisSession(props.userId);
     const fresh = buildContextualStarter(
       canonical,
@@ -405,6 +408,10 @@ export function AICoachPopup(props: {
                 </span>
                 <span className="block text-xs text-muted-foreground">
                   Disclaimer: Academic coaching only. Risk classification comes from the risk analysis module.
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  This chat is not monitored in real time and is not an emergency service. If you are in
+                  crisis, contact emergency services or a trusted adult now.
                 </span>
                 <span className="block text-xs text-muted-foreground">
                   Model: <span className="font-medium text-foreground">{AI_COACH_MODEL_LABEL}</span>

@@ -45,5 +45,8 @@ describe('engagement-descriptions', () => {
     );
     expect(explanation.windowDays).toBe(PARENT_ENGAGEMENT_CONFIG.windowDays);
     expect(explanation.summary).toMatch(/separate from the student engagement score/i);
+    expect(explanation.notes.join(' ')).toContain(
+      `${PARENT_ENGAGEMENT_CONFIG.newAccountGraceDays} days`,
+    );
   });
 });

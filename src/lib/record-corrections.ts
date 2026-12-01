@@ -9,6 +9,8 @@ export type SubmitRecordCorrectionInput = {
   currentValue: string;
   proposedValue: string;
   evidenceNotes?: string;
+  targetSubmissionId?: string;
+  targetAttendanceId?: string;
 };
 
 /**
@@ -22,6 +24,8 @@ export async function submitRecordCorrection({
   currentValue,
   proposedValue,
   evidenceNotes,
+  targetSubmissionId,
+  targetAttendanceId,
 }: SubmitRecordCorrectionInput): Promise<{ id: string; status: string }> {
   const {
     data: { user },
@@ -39,6 +43,8 @@ export async function submitRecordCorrection({
       proposed_value: proposedValue,
       evidence_notes: evidenceNotes?.trim() || 'Student-submitted correction request.',
       status: 'pending',
+      target_submission_id: targetSubmissionId || null,
+      target_attendance_id: targetAttendanceId || null,
     })
     .select('id, status')
     .single();

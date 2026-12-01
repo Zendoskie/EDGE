@@ -107,7 +107,8 @@ export function studentEngagementExplanation(): EngagementExplanation {
  * In-app explanation of the parent check-in engagement score.
  */
 export function parentEngagementExplanation(): EngagementExplanation {
-  const { windowDays, targetCheckInsPerWeek, dedupeMinutes } = PARENT_ENGAGEMENT_CONFIG;
+  const { windowDays, targetCheckInsPerWeek, dedupeMinutes, newAccountGraceDays } =
+    PARENT_ENGAGEMENT_CONFIG;
 
   return {
     title: 'How parent check-in engagement is computed',
@@ -150,6 +151,7 @@ export function parentEngagementExplanation(): EngagementExplanation {
     ],
     notes: [
       `The score uses the last ${windowDays} days of check-ins and is recalculated as you visit.`,
+      `New parent accounts are shown as Active for their first ${newAccountGraceDays} days. After that, the level follows check-in activity.`,
       'A perfect week of check-ins (the target) earns 100 for that week; the score is capped at 100 overall.',
       'This measure is informational and is never used as a student grade.',
     ],

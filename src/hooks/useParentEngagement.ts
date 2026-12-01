@@ -5,6 +5,7 @@ import {
   PARENT_ENGAGEMENT_CONFIG,
   summarizeParentEngagement,
   summarizeParentEngagementByParent,
+  type ParentAccountCreatedAtMap,
   type ParentEngagementSummary,
 } from '@/lib/parent-engagement';
 
@@ -32,16 +33,32 @@ export function useParentEngagement(studentId: string | undefined | null, enable
     staleTime: 30_000,
     refetchOnWindowFocus: false,
     queryFn: async (): Promise<ParentEngagementSummary> => {
-      const { data, error } = await supabase
-        .from('parent_student_views')
-        .select('viewed_at')
-        .eq('parent_user_id', user!.id)
-        .eq('student_user_id', studentId!)
-        .gte('viewed_at', windowStartIso())
-        .order('viewed_at', { ascending: false });
+      const [viewsResult, profileResult] = await Promise.all([
+        supabase
+          .from('parent_student_views')
+          .select('viewed_at')
+          .eq('parent_user_id', user!.id)
+          .eq('student_user_id', studentId!)
+          .gte('viewed_at', windowStartIso())
+          .order('viewed_at', { ascending: false }),
+        supabase
+          .from('profiles')
+          .select('created_at')
+          .eq('user_id', user!.id)
+          .maybeSingle(),
+      ]);
 
-      if (error) throw friendlyCheckInError(error);
-      return summarizeParentEngagement((data ?? []).map((row) => row.viewed_at));
+      if (viewsResult.error) throw friendlyCheckInError(viewsResult.error);
+
+      // The creation date drives the first-week Active grace period. If it
+      // cannot be read, fall back to normal scoring rather than failing the card.
+      const accountCreatedAt = profileResult.error ? null : profileResult.data?.created_at ?? null;
+
+      return summarizeParentEngagement(
+        (viewsResult.data ?? []).map((row) => row.viewed_at),
+        new Date(),
+        { accountCreatedAt },
+      );
     },
   });
 
@@ -71,7 +88,29 @@ export function useStudentParentEngagement(studentId: string | undefined | null,
         .gte('viewed_at', windowStartIso());
 
       if (error) throw friendlyCheckInError(error);
-      return summarizeParentEngagementByParent(data ?? []);
+
+      const rows = data ?? [];
+      let accountCreatedAtByParent: ParentAccountCreatedAtMap | undefined;
+      const parentIds = Array.from(
+        new Set(rows.map((row) => row.parent_user_id).filter((id): id is string => !!id)),
+      );
+
+      if (parentIds.length > 0) {
+        const { data: parents, error: parentsError } = await supabase
+          .from('profiles')
+          .select('user_id, created_at')
+          .in('user_id', parentIds);
+
+        // A missing profile timestamp only disables the grace period; the
+        // check-in summary itself is still shown.
+        if (!parentsError) {
+          accountCreatedAtByParent = new Map(
+            (parents ?? []).map((parent) => [parent.user_id, parent.created_at]),
+          );
+        }
+      }
+
+      return summarizeParentEngagementByParent(rows, new Date(), accountCreatedAtByParent);
     },
   });
 

@@ -4,7 +4,9 @@ import {
   classifyParentEngagementScore,
   computeParentEngagementScore,
   countCheckInsInWindow,
+  isParentAccountInGracePeriod,
   latestCheckIn,
+  parentAccountAgeDays,
   summarizeParentEngagement,
   summarizeParentEngagementByParent,
 } from '@/lib/parent-engagement';
@@ -80,5 +82,64 @@ describe('parent-engagement', () => {
     const summary = summarizeParentEngagementByParent([], new Date('2026-11-10T12:00:00.000Z'));
     expect(summary.parentCount).toBe(0);
     expect(summary.best.score).toBe(0);
+  });
+
+  it('reports account age and the first-week grace window', () => {
+    const now = new Date('2026-11-10T12:00:00.000Z');
+    expect(parentAccountAgeDays('2026-11-08T12:00:00.000Z', now)).toBe(2);
+    expect(parentAccountAgeDays(null, now)).toBeNull();
+    expect(parentAccountAgeDays('not-a-date', now)).toBeNull();
+
+    expect(isParentAccountInGracePeriod('2026-11-08T12:00:00.000Z', now)).toBe(true);
+    expect(isParentAccountInGracePeriod('2026-11-03T12:00:00.000Z', now)).toBe(false);
+    expect(isParentAccountInGracePeriod(null, now)).toBe(false);
+  });
+
+  it('shows a new parent account as Active before any check-in', () => {
+    const now = new Date('2026-11-10T12:00:00.000Z');
+    const summary = summarizeParentEngagement([], now, {
+      accountCreatedAt: '2026-11-08T12:00:00.000Z',
+    });
+
+    expect(summary.checkInCount).toBe(0);
+    expect(summary.score).toBe(0);
+    expect(summary.level).toBe('high');
+    expect(summary.gracePeriod).toBe(true);
+  });
+
+  it('keeps a naturally active new account at its earned level', () => {
+    const now = new Date('2026-11-10T12:00:00.000Z');
+    const timestamps = Array.from({ length: 7 }, (_, index) =>
+      new Date(now.getTime() - index * 24 * 60 * 60 * 1000).toISOString(),
+    );
+    const summary = summarizeParentEngagement(timestamps, now, {
+      accountCreatedAt: '2026-11-08T12:00:00.000Z',
+    });
+
+    expect(summary.level).toBe('very_high');
+    expect(summary.gracePeriod).toBe(false);
+  });
+
+  it('applies normal scoring once the first week has passed', () => {
+    const now = new Date('2026-11-10T12:00:00.000Z');
+    const summary = summarizeParentEngagement([], now, {
+      accountCreatedAt: '2026-11-03T12:00:00.000Z',
+    });
+
+    expect(summary.level).toBe('low');
+    expect(summary.gracePeriod).toBe(false);
+  });
+
+  it('uses each parent account age for the instructor summary', () => {
+    const now = new Date('2026-11-10T12:00:00.000Z');
+    const summary = summarizeParentEngagementByParent(
+      [{ parent_user_id: 'parent-new', viewed_at: '2026-11-10T09:00:00.000Z' }],
+      now,
+      new Map([['parent-new', '2026-11-09T12:00:00.000Z']]),
+    );
+
+    expect(summary.parentCount).toBe(1);
+    expect(summary.best.level).toBe('high');
+    expect(summary.best.gracePeriod).toBe(true);
   });
 });

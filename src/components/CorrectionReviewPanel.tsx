@@ -22,6 +22,7 @@ import {
   type CorrectionReviewRow,
   type CorrectionStatus,
 } from '@/lib/correction-review';
+import { recalculateSubjectRisk } from '@/lib/recalculate-risk';
 
 type Decision = Exclude<CorrectionStatus, 'pending'>;
 
@@ -78,8 +79,17 @@ export function CorrectionReviewPanel() {
       });
     },
     onSuccess: () => {
-      toast.success(`Correction marked ${STATUS_LABEL[decision].toLowerCase()}.`);
+      toast.success(
+        decision === 'resolved'
+          ? 'Correction approved and the linked record was updated.'
+          : `Correction marked ${STATUS_LABEL[decision].toLowerCase()}.`,
+      );
       void queryClient.invalidateQueries({ queryKey: ['record-corrections-review', user?.id] });
+      // Best-effort: the subject owner may be allowed to refresh risk here. A
+      // counselor cannot run predict-risk, so the RPC also notifies the owner.
+      if (decision === 'resolved' && target?.subject_id) {
+        void recalculateSubjectRisk(target.subject_id);
+      }
       setTarget(null);
       setNotes('');
     },
@@ -95,6 +105,13 @@ export function CorrectionReviewPanel() {
   const openCount = rows.filter(
     (r) => r.status === 'pending' || r.status === 'under_review',
   ).length;
+
+  const needsLinkedTarget =
+    !!target &&
+    target.correction_type !== 'other' &&
+    !target.target_submission_id &&
+    !target.target_attendance_id;
+  const resolveBlocked = decision === 'resolved' && needsLinkedTarget;
 
   return (
     <Card className="bg-card/90">
@@ -161,6 +178,11 @@ export function CorrectionReviewPanel() {
                     Review note: <span className="text-foreground">{r.review_notes}</span>
                   </p>
                 ) : null}
+                {r.applied_at ? (
+                  <p className="text-xs text-muted-foreground">
+                    Applied to the linked record on {new Date(r.applied_at).toLocaleString()}.
+                  </p>
+                ) : null}
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <span className="text-xs text-muted-foreground">
@@ -214,6 +236,18 @@ export function CorrectionReviewPanel() {
               <span className="text-muted-foreground">Correct:</span>{' '}
               <span className="font-medium">{target?.proposed_value}</span>
             </p>
+            {target?.target_submission_id || target?.target_attendance_id ? (
+              <p className="text-xs text-muted-foreground">
+                Linked to a specific {target?.target_attendance_id ? 'attendance' : 'assessment'}{' '}
+                record. Approving writes the corrected value to that record.
+              </p>
+            ) : null}
+            {resolveBlocked ? (
+              <p className="text-sm text-destructive">
+                This request is not linked to a specific record. It cannot be resolved without
+                one; mark it rejected or ask the student to resubmit using the record picker.
+              </p>
+            ) : null}
             <div>
               <Label htmlFor="correction-review-notes">
                 Review note ({STATUS_LABEL[decision].toLowerCase()})
@@ -237,7 +271,10 @@ export function CorrectionReviewPanel() {
             >
               Cancel
             </Button>
-            <Button onClick={() => reviewMutation.mutate()} disabled={reviewMutation.isPending}>
+            <Button
+              onClick={() => reviewMutation.mutate()}
+              disabled={reviewMutation.isPending || resolveBlocked}
+            >
               {reviewMutation.isPending ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />

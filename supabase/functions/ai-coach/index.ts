@@ -15,6 +15,7 @@ import {
   runCoachChat,
   sanitizeConversation,
 } from "./coach-chat.ts";
+import { recordSafetyEvent } from "./safety-events.ts";
 
 /**
  * Security model: every database read in this function runs as the signed-in user
@@ -356,6 +357,11 @@ serve(async (req) => {
             throw new Error("not_configured");
           }
           return await callOpenAiChat({ apiKey: ai.apiKey, model: ai.model, system, messages });
+        },
+        onSafetyConcern: async (category, message) => {
+          // Uses the caller's JWT, so the RPC verifies identity and writes only the
+          // signed-in student's event under RLS-aware SECURITY DEFINER logic.
+          await recordSafetyEvent(db, category, message);
         },
       },
       conversation,
