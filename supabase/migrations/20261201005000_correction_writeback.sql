@@ -267,8 +267,7 @@ BEGIN
         applied_after = v_after
     WHERE id = p_correction_id;
 
-    -- Risk scores are produced by the predict-risk edge function, which only the
-    -- subject owner may run. Nudge the owner so the corrected grade or attendance
+    -- Nudge the owner so the corrected grade or attendance
     -- feeds the next recalculation even when a counselor made the decision.
     IF v_subject_id IS NOT NULL THEN
       SELECT s.instructor_id, s.code
@@ -290,6 +289,19 @@ BEGIN
       END IF;
     END IF;
 
+    -- Notify student
+    INSERT INTO public.user_inbox_notifications (user_id, title, body, source_name)
+    VALUES (
+      v_row.student_id,
+      'Correction request approved',
+      format(
+        'Your correction request for %s has been approved. %s',
+        COALESCE(v_row.correction_type, 'record'),
+        COALESCE(NULLIF(trim(p_review_notes), ''), '')
+      ),
+      'EDGE Correction Review'
+    );
+
     RETURN 'resolved';
   END IF;
 
@@ -300,6 +312,20 @@ BEGIN
       review_notes = NULLIF(trim(COALESCE(p_review_notes, '')), ''),
       updated_at = now()
   WHERE id = p_correction_id;
+
+  IF v_status = 'rejected' THEN
+    INSERT INTO public.user_inbox_notifications (user_id, title, body, source_name)
+    VALUES (
+      v_row.student_id,
+      'Correction request rejected',
+      format(
+        'Your correction request for %s has been rejected. %s',
+        COALESCE(v_row.correction_type, 'record'),
+        COALESCE(NULLIF(trim(p_review_notes), ''), '')
+      ),
+      'EDGE Correction Review'
+    );
+  END IF;
 
   RETURN v_status;
 END;

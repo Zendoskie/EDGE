@@ -54,6 +54,7 @@ import {
   FRESH_VARIATION_RULE,
   NO_ENROLLMENT_REPLY,
   OTHER_STUDENT_REPLY,
+  MAX_MESSAGE_HISTORY,
   callOpenAiChat,
   completedRepeatOrdinal,
   isProactiveAtRiskBriefing,
@@ -382,7 +383,7 @@ describe('G. another student\'s information', () => {
       { role: 'assistant', content: 42 },
     ]);
     expect(clean).toEqual([{ role: 'user', content: 'hello' }]);
-    expect(sanitizeConversation(Array.from({ length: 30 }, (_, i) => user(`m${i}`)))).toHaveLength(12);
+    expect(sanitizeConversation(Array.from({ length: 60 }, (_, i) => user(`m${i}`)))).toHaveLength(MAX_MESSAGE_HISTORY);
   });
 });
 

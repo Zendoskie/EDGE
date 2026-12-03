@@ -15,7 +15,7 @@ import {
   type SubjectRecord,
 } from "./academic-context.ts";
 
-export const MAX_MESSAGE_HISTORY = 12;
+export const MAX_MESSAGE_HISTORY = 50;
 export const MAX_MESSAGE_LENGTH = 1000;
 export const MAX_CHAT_OUTPUT_TOKENS = 2000;
 export const MODEL_TIMEOUT_MS = 30_000;
