@@ -74,16 +74,35 @@ vi.mock('@/integrations/supabase/client', () => ({
               state.enrollments = state.enrollments.map((row) =>
                 row.id === id ? { ...row, ...patch } : row,
               );
-              if (patch.status === 'inactive' && enrollment) {
-                state.dropoutCases.push({
-                  id: 'drop-1',
-                  student_id: enrollment.student_id,
-                  subject_id: enrollment.subject_id,
-                  enrollment_id: id,
-                  status: 'pending',
-                  referral_type: 'dropout',
-                  reinstatement_requested_at: null,
-                });
+              if (patch.status === 'inactive' && enrollment && enrollment.status !== 'inactive') {
+                const now = new Date().toISOString();
+                const open = state.dropoutCases.find(
+                  (row) =>
+                    row.student_id === enrollment.student_id &&
+                    row.subject_id === enrollment.subject_id &&
+                    row.referral_type === 'dropout' &&
+                    row.status === 'pending',
+                );
+                if (open) {
+                  // Mirrors create_dropout_case(): reopen the one pending case for the new event.
+                  open.enrollment_id = id;
+                  open.created_at = now;
+                  open.reinstatement_requested_at = null;
+                  open.counselor_remarks = null;
+                  open.reviewed_at = null;
+                  open.reviewed_by = null;
+                } else {
+                  state.dropoutCases.push({
+                    id: 'drop-1',
+                    student_id: enrollment.student_id,
+                    subject_id: enrollment.subject_id,
+                    enrollment_id: id,
+                    status: 'pending',
+                    referral_type: 'dropout',
+                    reinstatement_requested_at: null,
+                    created_at: now,
+                  });
+                }
               }
               return { error: null };
             },
@@ -372,6 +391,42 @@ describe('GradebookTable', () => {
     expect(await screen.findByText('Pending counselor approval')).toBeTruthy();
     expect(screen.queryByLabelText('Ana Cruz Activity 1')).toBeNull();
     expect(updateCalls).toHaveLength(1);
+  });
+
+  it('reopens the one pending dropout case for a second inactive event without reusing the old request', async () => {
+    state.dropoutCases = [
+      {
+        id: 'drop-old',
+        student_id: 's1',
+        subject_id: 'sub-1',
+        enrollment_id: 'e1',
+        status: 'pending',
+        referral_type: 'dropout',
+        reinstatement_requested_at: '2026-11-27T09:00:00.000Z',
+        counselor_remarks: 'stale remark from previous cycle',
+        created_at: '2026-11-27T08:00:00.000Z',
+      },
+    ];
+
+    renderGradebook({ gradingSystem: ACTIVITY_ONLY, attendance: [] });
+    fireEvent.click(await screen.findByLabelText('Mark Ana Cruz inactive'));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    fireEvent.click(dialog.getByRole('button', { name: /^mark inactive$/i }));
+
+    await waitFor(() => expect(updateCalls).toHaveLength(1));
+    expect(await screen.findByText('Inactive students')).toBeTruthy();
+    // Fresh case state: the stale request/remarks were cleared, so the instructor
+    // is offered a new reinstatement request instead of the old pending approval.
+    expect(await screen.findByLabelText('Request reinstatement for Ana Cruz')).toBeTruthy();
+    expect(screen.queryByText('Pending counselor approval')).toBeNull();
+    expect(state.dropoutCases).toHaveLength(1);
+    expect(state.dropoutCases[0]).toMatchObject({
+      id: 'drop-old',
+      enrollment_id: 'e1',
+      status: 'pending',
+      reinstatement_requested_at: null,
+      counselor_remarks: null,
+    });
   });
 
   it('imports an Excel file through one atomic RPC instead of client writes', async () => {

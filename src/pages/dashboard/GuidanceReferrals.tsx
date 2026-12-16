@@ -403,37 +403,38 @@ export default function GuidanceReferrals() {
           </div>
         ) : null}
 
-        <div className="flex flex-wrap gap-2 pt-1">
-          <Button size="sm" variant="outline" onClick={() => openMeeting(r)} disabled={meetingMutation.isPending}>
-            {status === 'pending' ? 'Email student for meeting' : 'Email student'}
-          </Button>
-          {status === 'pending' && requested ? (
-            <>
-              <Button size="sm" onClick={() => openReview(r, 'approved')} disabled={reviewMutation.isPending}>
-                Approve reinstatement
-              </Button>
+        {status === 'pending' ? (
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button size="sm" variant="outline" onClick={() => openMeeting(r)} disabled={meetingMutation.isPending}>
+              Email student for meeting
+            </Button>
+            {requested ? (
+              <>
+                <Button size="sm" onClick={() => openReview(r, 'approved')} disabled={reviewMutation.isPending}>
+                  Approve reinstatement
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => openReview(r, 'rejected')}
+                  disabled={reviewMutation.isPending}
+                >
+                  Reject reinstatement
+                </Button>
+              </>
+            ) : (
               <Button
                 size="sm"
                 variant="outline"
+                className="text-destructive hover:text-destructive"
                 onClick={() => openReview(r, 'rejected')}
                 disabled={reviewMutation.isPending}
               >
-                Reject reinstatement
+                Close case (student not returning)
               </Button>
-            </>
-          ) : null}
-          {status === 'pending' && !requested ? (
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-destructive hover:text-destructive"
-              onClick={() => openReview(r, 'rejected')}
-              disabled={reviewMutation.isPending}
-            >
-              Close case (student not returning)
-            </Button>
-          ) : null}
-        </div>
+            )}
+          </div>
+        ) : null}
       </div>
     );
   };

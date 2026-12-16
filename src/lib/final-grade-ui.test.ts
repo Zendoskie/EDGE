@@ -37,7 +37,9 @@ describe('Phase 3C load and security guards', () => {
 
   it('adds no Realtime channel, binding or timer', () => {
     expect(count(/\.channel\(/g)).toBe(6);
-    expect(count(/postgres_changes/g)).toBe(13);
+    // 12 pre-existing + the counselor counseling_referrals subscription in
+    // hooks/useReferralRealtime.ts (same channel as the student/instructor ones).
+    expect(count(/postgres_changes/g)).toBe(14);
     // 8 pre-existing timers + the local 1s time-spent display ticker
     // (hooks/useStudentTimeSpent.ts), which performs no network calls.
     expect(count(/setInterval\(/g)).toBe(9);

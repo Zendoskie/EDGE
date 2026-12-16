@@ -101,7 +101,7 @@ export function useReferralRealtime(
 
   useEffect(() => {
     if (!userId || !role) return;
-    if (role !== "student" && role !== "instructor") return;
+    if (role !== "student" && role !== "instructor" && role !== "guidance_counselor") return;
 
     const handleRow = async (eventType: string, row: Record<string, unknown> | undefined) => {
       if (!row) return;
@@ -156,6 +156,19 @@ export function useReferralRealtime(
           schema: "public",
           table: "counseling_referrals",
           filter: `instructor_id=eq.${userId}`,
+        },
+        (payload) => {
+          void handleRow(payload.eventType, payload.new as Record<string, unknown> | undefined);
+        },
+      );
+    } else if (role === "guidance_counselor") {
+      // Counselors review every referral; RLS decides which rows realtime delivers.
+      channel = channel.on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "counseling_referrals",
         },
         (payload) => {
           void handleRow(payload.eventType, payload.new as Record<string, unknown> | undefined);
